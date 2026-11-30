@@ -79,7 +79,7 @@
 <div class="scrim" id="scrim" hidden></div>
 <aside class="panel" id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="p-title">
   <div class="phd">
-    <div style="min-width:0"><span id="p-badge"></span><h2 id="p-title"></h2><div class="muted" id="p-sub"></div></div>
+    <div style="min-width:0"><span id="p-badge"></span><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap"><h2 id="p-title"></h2><button class="btn small" id="p-convert" type="button" hidden title="Move them from Users - CT to Users - FTE">Convert to FTE</button></div><div class="muted" id="p-sub"></div></div>
     <a class="btn small x" id="p-org" href="/org/">Org chart</a>
     <button class="btn small" id="p-close" type="button" aria-label="Close">Close</button>
   </div>
@@ -120,6 +120,21 @@
   </div>
 </aside>
 
+<dialog class="imp" id="conv" aria-labelledby="convTitle" style="width:min(520px, calc(100vw - 32px))">
+  <form method="dialog" id="convForm" autocomplete="off">
+  <div class="in">
+    <h2 id="convTitle">Convert to FTE</h2>
+    <p class="sub" style="margin:0 0 6px">Moves <b id="convWho"></b> from Users - CT to Users - FTE. Check their details as an employee: their department, division, job title, location, user type, platform and primary device come with them.</p>
+    <div class="field"><label class="l" for="c-name">Name</label><input type="text" id="c-name" maxlength="200" required></div>
+    <div class="field"><label class="l" for="c-email">Email</label><input id="c-email" type="email" maxlength="254" required>
+      <div class="hint" id="c-emailHint"></div></div>
+    <div class="field"><label class="l" for="c-manager">Line manager</label><input type="text" id="c-manager" list="people" maxlength="200" placeholder="Email or name">
+      <div class="hint" id="c-managerHint"></div></div>
+    <div class="notice" id="c-notice" hidden style="margin:12px 0 0"></div>
+  </div>
+  <div class="foot"><button class="btn" value="cancel" formnovalidate type="submit">Cancel</button><button class="btn primary" value="go" id="c-go" type="submit">Convert to FTE</button></div>
+  </form>
+</dialog>
 <dialog class="imp" id="imp" aria-labelledby="impTitle">
   <div class="in">
     <h2 id="impTitle">Import users from a CSV</h2>
@@ -453,6 +468,7 @@ async function openUser(email) {
   document.querySelectorAll('#p-form input').forEach(i => { if (i.id !== 'f-devq') i.disabled = !can; });
   setType(DRAFT.type); drawPlat();
   $('p-foot').hidden = !can; $('p-delete').hidden = !u;
+  $('p-convert').hidden = !(u && can && ME.list === 'users-ct');
   $('p-notice').hidden = true;
   $('panel').hidden = $('scrim').hidden = false;
   history.replaceState(null, '', u ? '#' + encodeURIComponent(u.email) : location.pathname);
@@ -649,6 +665,44 @@ $('f-devlist').addEventListener('click', e => {
 });
 $('p-form').onsubmit = e => { e.preventDefault(); save(); };
 $('p-save').onclick = save; $('p-cancel').onclick = closePanel; $('p-delete').onclick = removeUser;
+/* ---------- Convert to FTE (on Users - CT): add them to Users - FTE, then take them off CT ---------- */
+// Contractor tags in an email (ahmed.qureshi.ct@, jo-contractor@) come off for the suggested FTE email.
+const fteEmail = e => e.replace(/[._-](ct|contractor|contract|ext|external)(?=@)/i, '');
+function convHints() {
+  const old = OPEN, v = $('c-email').value.trim().toLowerCase();
+  $('c-emailHint').textContent = v && v !== old ? `Was ${old}. Devices Jamf or Intune still have under the old email stay theirs.` : '';
+  const m = $('c-manager').value.trim().toLowerCase();
+  const p = m && (ALL.find(u => u.email === m) || OTHERS.find(u => u.email === m));
+  $('c-managerHint').textContent = p ? p.name + (p.title ? ' · ' + p.title : '') + (p.listName ? ` · on ${p.listName}` : '') : '';
+}
+$('p-convert').onclick = () => {
+  const u = ALL.find(x => x.email === OPEN); if (!u) return;
+  $('convWho').textContent = u.name || u.email;
+  $('c-name').value = u.name || ''; $('c-email').value = fteEmail(u.email); $('c-manager').value = u.manager || '';
+  $('c-notice').hidden = true; $('c-go').disabled = false; $('c-go').textContent = 'Convert to FTE';
+  convHints(); $('conv').showModal(); $('c-name').focus();
+};
+$('c-email').addEventListener('input', convHints); $('c-manager').addEventListener('input', convHints);
+$('convForm').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'go') return;
+  e.preventDefault();
+  if (!$('convForm').reportValidity()) return;
+  const old = OPEN, go = $('c-go'), note = msg => { $('c-notice').hidden = false; $('c-notice').textContent = msg; };
+  go.disabled = true; go.textContent = 'Converting…';
+  let added;
+  try {
+    added = await api('/users/api/convert', { method: 'POST', body: JSON.stringify({ fromEmail: old, email: $('c-email').value.trim(), name: $('c-name').value.trim(), manager: $('c-manager').value.trim() }) });
+  } catch (err) { note(err.message); go.disabled = false; go.textContent = 'Convert to FTE'; return; }
+  try {
+    const r = await api('api/users/' + encodeURIComponent(old) + '/moved', { method: 'POST', body: JSON.stringify({ to: added.email }) });
+    $('conv').close(); closePanel(); await load();
+    showError(`${added.name} is now on Users - FTE.`, 'ok');
+    $('notice').insertAdjacentHTML('beforeend', ` <a href="${esc(r.url)}"><b>Open them there</b></a>`);
+  } catch (err) {
+    note(`They're on Users - FTE now, but couldn't be taken off Users - CT: ${err.message} Remove them here when you can.`);
+    go.textContent = 'Added to FTE';
+  }
+});
 $('p-close').onclick = closePanel; $('scrim').onclick = closePanel;
 $('addBtn').onclick = () => openUser('');
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && OPEN !== null && !$('panel').hidden) closePanel(); });

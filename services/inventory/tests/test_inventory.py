@@ -867,3 +867,35 @@ def test_no_device_type_is_not_missing_a_primary_device(c):
     assert c.get("/users/api/users", headers=UV).json()["stats"]["noDevice"] == 1
     assert c.get("/users-ct/api/users", headers=who("users-ct", "view")).json()["stats"]["noDevice"] == 0
     assert c.get("/all-users/api/users", headers=who("all-users", "view")).json()["stats"]["noDevice"] == 1
+
+
+def test_convert_contractor_to_fte(c, fake):
+    """Convert to FTE: added to Users - FTE with everything from CT (FTE edit), then off CT (CT edit)."""
+    CE, CV = who("users-ct", "edit"), who("users-ct", "view")
+    connect_jamf(c)
+    fake.computers.append(computer(9, "MBP-AQ", "C02AQ9", "ahmed.qureshi.ct@nscale.com"))
+    c.post("/devices/api/sync", headers=DE)
+    c.post("/users/api/users", headers=UE, json={"email": "boss@nscale.com", "name": "Boss"})
+    assert c.post("/users-ct/api/users", headers=CE, json={"email": "ahmed.qureshi.ct@nscale.com", "name": "Ahmed Q", "department": "Engineering",
+                                                            "title": "Contractor", "type": "VIP", "platform": "Mac", "location": "Leeds",
+                                                            "primaryDevice": "C02AQ9"}).status_code == 200
+    c.post("/users-ct/api/users", headers=CE, json={"email": "helper.ct@nscale.com", "name": "Helper", "manager": "ahmed.qureshi.ct@nscale.com"})
+    ct = c.get("/users-ct/api/users", headers=CV).json()["items"]
+    assert next(u for u in ct if u["name"] == "Ahmed Q")["primaryDevice"]["name"] == "MBP-AQ"
+
+    body = {"fromEmail": "ahmed.qureshi.ct@nscale.com", "email": "ahmed.qureshi@nscale.com", "name": "Ahmed Qureshi", "manager": "Boss"}
+    assert c.post("/users/api/convert", headers=UV, json=body).status_code == 403        # needs edit on FTE
+    assert c.post("/users-ct/api/convert", headers=CE, json=body).status_code == 404     # only on FTE
+    assert c.post("/users/api/convert", headers=UE, json={**body, "fromEmail": "nobody@nscale.com"}).status_code == 404
+    u = c.post("/users/api/convert", headers=UE, json=body).json()
+    assert (u["email"], u["name"], u["manager"], u["department"], u["title"], u["type"], u["platform"], u["location"]) == \
+        ("ahmed.qureshi@nscale.com", "Ahmed Qureshi", "boss@nscale.com", "Engineering", "Contractor", "VIP", "Mac", "Leeds")
+    assert u["primaryDevice"]["name"] == "MBP-AQ"   # kept, and the old email's devices are linked to the new one
+    assert c.post("/users/api/convert", headers=UE, json=body).status_code == 409   # already there
+
+    assert c.post("/users-ct/api/users/ahmed.qureshi.ct@nscale.com/moved", headers=CV, json={"to": u["email"]}).status_code == 403
+    assert c.post("/users-ct/api/users/helper.ct@nscale.com/moved", headers=CE, json={"to": "nobody@nscale.com"}).status_code == 409
+    r = c.post("/users-ct/api/users/ahmed.qureshi.ct@nscale.com/moved", headers=CE, json={"to": u["email"]}).json()
+    assert r["url"] == "/users/#ahmed.qureshi%40nscale.com"
+    ct = {x["email"]: x for x in c.get("/users-ct/api/users", headers=CV).json()["items"]}
+    assert "ahmed.qureshi.ct@nscale.com" not in ct and ct["helper.ct@nscale.com"]["manager"] == "ahmed.qureshi@nscale.com"

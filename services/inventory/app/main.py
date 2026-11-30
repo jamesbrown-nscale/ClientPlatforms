@@ -34,6 +34,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -783,6 +784,76 @@ def delete_user(email: str, user: User = Depends(auth.users_editor)):
         raise HTTPException(404, "User not found.")
     log.info(json.dumps({"severity": "NOTICE", "message": "user removed", "user": email.lower(), "by": user.email}))
     return {"ok": True}
+
+
+# ----- Converting a contractor to FTE: Users - CT → Users - FTE -----
+#   1. POST /users/api/convert           (edit on Users - FTE) adds them to FTE with everything from CT,
+#      the name, email and line manager given. A new email keeps their devices: the old email is linked to it.
+#   2. POST /users-ct/api/users/{email}/moved   (edit on Users - CT) takes them off CT (into the recycle
+#      bin, so it can be undone) and points CT people they managed at the new email.
+#   Each step needs edit on its own list. If the first fails, nothing has changed.
+
+class ConvertIn(BaseModel):
+    fromEmail: str = Field(max_length=254)   # their email on Users - CT
+    email: str = Field(max_length=254)       # their email on Users - FTE (often the same without ".ct")
+    name: str = Field(max_length=200)
+    manager: str = Field("", max_length=200)
+
+
+class MovedIn(BaseModel):
+    to: str = Field(max_length=254)          # their email on Users - FTE now
+
+
+def _ct() -> Store:
+    return next(ls for k, ls in all_lists() if k == USERS_CT)
+
+
+@users_app.post("/api/convert")
+def convert_to_fte(body: ConvertIn, user: User = Depends(auth.users_editor)):
+    if auth.LIST.get() != USERS:
+        raise HTTPException(404, "Not found.")
+    old, new = clean_email(body.fromEmail), clean_email(body.email)
+    src = _ct().user(old)
+    if not src:
+        raise HTTPException(404, f"{old} isn't on Users - CT.")
+    if not EMAIL.match(new):
+        raise ValueError("Enter a valid email address.")
+    if book.user(new):
+        raise HTTPException(409, f"{new} is already on Users - FTE.")
+    name = re.sub(r"\s+", " ", body.name).strip()
+    if not name:
+        raise ValueError("Enter their name.")
+    keep = {f: src.get(f) or "" for f in ("department", "division", "title", "location", "user_type", "platform_tag")}
+    keep["user_type"] = keep["user_type"] or "Standard"
+    if src.get("primary_device") and store.device(src["primary_device"]):
+        keep["primary_device"] = src["primary_device"]
+    row = {"email": new, **keep, "name": name, "manager": _resolve_manager(body.manager, _names(), new)}
+    book.save_users([row], user.email)
+    if new != old:
+        book.add_link(old, new, user.email)   # Jamf and Intune may still have their devices under the old email
+        for u in book.users():                # FTE people they manage
+            if u["manager"] == old:
+                book.save_users([{"email": u["email"], "manager": new}], user.email)
+    log.info(json.dumps({"severity": "NOTICE", "message": "contractor converted to FTE", "from": old, "to": new, "by": user.email}))
+    return _one(new)
+
+
+@users_app.post("/api/users/{email}/moved")
+def moved_to_fte(email: str, body: MovedIn, user: User = Depends(auth.users_editor)):
+    if auth.LIST.get() != USERS_CT:
+        raise HTTPException(404, "Not found.")
+    old, new = clean_email(email), clean_email(body.to)
+    if not book.user(old):
+        raise HTTPException(404, "User not found.")
+    if not store.user(new):
+        raise HTTPException(409, f"{new} isn't on Users - FTE, so they haven't been moved.")
+    if new != old:
+        for u in book.users():   # CT people they manage
+            if u["manager"] == old:
+                book.save_users([{"email": u["email"], "manager": new}], user.email)
+    book.delete_users([old], by=user.email)
+    log.info(json.dumps({"severity": "NOTICE", "message": "user moved to FTE", "user": old, "to": new, "by": user.email}))
+    return {"ok": True, "url": f"/{USERS}/#{quote(new)}"}
 
 
 # ----- CSV import -----
