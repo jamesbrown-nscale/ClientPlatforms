@@ -937,3 +937,26 @@ def test_edit_name_and_email(c, fake):
     assert c.get("/users-ct/api/users", headers=CV).json()["items"][0]["manager"] == "amy.chen2@nscale.com"
     # just the name
     assert c.post("/users/api/users/amy.chen2@nscale.com/details", headers=UE, json={"name": "A. Chen", "email": "amy.chen2@nscale.com"}).json()["name"] == "A. Chen"
+
+
+def test_remove_users_csv(c):
+    """Remove users: a CSV of emails → Review as Left (added to what's waiting); accepting deletes them."""
+    CE = who("users-ct", "edit")
+    for e in ("amy@nscale.com", "bob@nscale.com", "cat@nscale.com"):
+        c.post("/users/api/users", headers=UE, json={"email": e, "name": e.split("@")[0].title(), "department": "Ops"})
+    c.post("/users-ct/api/users", headers=CE, json={"email": "pat.ct@nscale.com", "name": "Pat"})
+    c.post("/users/api/import", headers=UE, json={"csv": "Email,Name\nnew@nscale.com,New"})   # waiting in Review already
+    assert c.post("/users/api/remove", headers=UV, json={"csv": "amy@nscale.com"}).status_code == 403
+    assert c.post("/users/api/remove", headers=UE, json={"csv": "Name\nAmy"}).status_code == 422   # no emails
+    dry = c.post("/users/api/remove", headers=UE, json={"csv": "Name,E-mail address\nAmy,AMY@nscale.com\nX,pat.ct@nscale.com\nY,zed@nscale.com\nA,amy@nscale.com",
+                                                        "dryRun": True}).json()
+    assert dry["count"] == 1 and dry["found"][0]["email"] == "amy@nscale.com"
+    assert dry["notFound"] == [{"email": "pat.ct@nscale.com", "list": "Users - CT"}, {"email": "zed@nscale.com", "list": ""}]
+    assert len(c.get("/users/api/review", headers=UV).json()["items"]) == 1   # a dry run sends nothing
+    r = c.post("/users/api/remove", headers=UE, json={"csv": "amy@nscale.com\nbob@nscale.com, Bob\n"}).json()   # no headings
+    assert r["sent"] == 2
+    items = c.get("/users/api/review", headers=UV).json()["items"]
+    assert sorted((i["kind"], i["email"]) for i in items) == [("left", "amy@nscale.com"), ("left", "bob@nscale.com"), ("new", "new@nscale.com")]
+    left = [i["id"] for i in items if i["kind"] == "left"]
+    assert c.post("/users/api/review/act", headers=UE, json={"ids": left, "action": "accept"}).json()["deleted"] == 2
+    assert [u["email"] for u in c.get("/users/api/users", headers=UV).json()["items"]] == ["cat@nscale.com"]

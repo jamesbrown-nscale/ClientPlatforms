@@ -1104,6 +1104,70 @@ def import_users(body: ImportIn, user: User = Depends(auth.users_editor)):
     return {**report, "review": {"new": added, "changed": updated, "left": len(left)}}
 
 
+# ----- Remove users: a CSV of people who've gone, sent to Review as Left -----
+
+class RemoveIn(BaseModel):
+    csv: str = Field(max_length=MAX_CSV)
+    dryRun: bool = False
+
+
+def removal_emails(text: str) -> list[str]:
+    """The emails in a removal CSV, in order: its Email column (by heading), or, without one, the first email on each row."""
+    text = text.lstrip("\ufeff")
+    if not text.strip():
+        raise ValueError("The CSV is empty.")
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    rows = [r for r in csv.reader(io.StringIO(text), dialect) if any(c.strip() for c in r)]
+    if len(rows) > MAX_ROWS:
+        raise ValueError(f"At most {MAX_ROWS} users in one CSV.")
+    keys = [COLUMNS.get(re.sub(r"[^a-z0-9]", "", h.lower())) for h in rows[0]] if rows else []
+    if "email" in keys:
+        i = keys.index("email")
+        cells = [r[i] if i < len(r) else "" for r in rows[1:]]
+    else:   # no headings: the first thing on each row that looks like an email
+        cells = [next((c for c in r if "@" in c), "") for r in rows]
+    out, seen = [], set()
+    for c in cells:
+        e = clean_email(c)
+        if e and EMAIL.match(e) and e not in seen:
+            seen.add(e)
+            out.append(e)
+    if not out:
+        raise ValueError("There are no email addresses in the CSV: give it an Email column, or one email on each row.")
+    return out
+
+
+@users_app.post("/api/remove")
+def remove_users(body: RemoveIn, user: User = Depends(auth.users_editor)):
+    """Remove users: everyone in the CSV who's on this list goes to Review as Left, added to what's
+    already waiting. Accepting there takes them off (into the recycle bin). dryRun says who without sending."""
+    emails = removal_emails(body.csv)
+    existing = {u["email"]: u for u in book.users()}
+    found = [existing[e] for e in emails if e in existing]
+    other = {}
+    for k, ls in _other_lists():
+        for e in emails:
+            if e not in existing and ls.user(e):
+                other[e] = LISTS[k][0]
+    missing = [e for e in emails if e not in existing]
+    report = {"found": [{"email": u["email"], "name": u["name"] or access.display_name(u["email"]), "department": u["department"] or ""}
+                        for u in found[:1000]],
+              "count": len(found), "notFound": [{"email": e, "list": other.get(e, "")} for e in missing[:500]], "notFoundCount": len(missing)}
+    if body.dryRun or not found:
+        return {**report, "dryRun": True}
+    items = [{"id": uuid.uuid4().hex, "kind": "left", "email": u["email"], "name": u["name"] or access.display_name(u["email"]),
+              "changes": [{"field": "Why", "from": f"On a removal list from {user.email}", "to": ""}]
+              + [{"field": k, "from": u[f] or "", "to": ""} for f, k in (("department", "Department"), ("division", "Division"),
+                                                                    ("title", "Job title"), ("location", "Location")) if u.get(f)]}
+             for u in found]
+    book.add_review(items, user.email)
+    log.info(json.dumps({"severity": "NOTICE", "message": "removal list sent to review", "by": user.email, "users": len(items)}))
+    return {**report, "sent": len(items)}
+
+
 # ----- Review: an import's changes, accepted (or not) one by one or all at once -----
 
 # ---------- Mismatches: devices whose email isn't on Users, and users with no device ----------

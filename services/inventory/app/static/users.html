@@ -30,6 +30,7 @@
       <button class="btn" id="matchBtn" type="button" hidden title="For users without a primary device: the one computer Jamf or Intune says is theirs">Match devices</button>
       <a class="btn" id="csvBtn" href="api/users.csv" download>Download CSV</a>
       <button class="btn" id="importBtn" type="button" hidden>Import CSV</button>
+      <button class="btn danger" id="removeBtn" type="button" hidden>Remove users</button>
       <button class="btn primary" id="addBtn" type="button" hidden>Add user</button>
     </div>
   </div>
@@ -147,6 +148,16 @@
   </div>
   <div class="foot"><button class="btn" value="cancel" formnovalidate type="submit">Cancel</button><button class="btn primary" value="go" id="c-go" type="submit">Convert to FTE</button></div>
   </form>
+</dialog>
+<dialog class="imp" id="rem" aria-labelledby="remTitle">
+  <div class="in">
+    <h2 id="remTitle">Remove users</h2>
+    <p class="sub" style="margin:0">Upload a CSV of the people to take off this list: an <b>Email</b> column, or just one email on each row. Nobody is removed straight away: they go to <b>Review</b> as <b>Left</b>, where <b>Delete user</b> takes them off (into the recycle bin for 30 days) and <b>Keep</b> leaves them. Anything already waiting in Review stays.</p>
+    <label class="drop" id="remDrop" tabindex="0"><input type="file" id="remFile" accept=".csv,.txt,text/csv,text/plain" hidden>
+      <span id="remText"><b>Choose a CSV</b> or drop it here</span></label>
+    <div id="remOut"></div>
+  </div>
+  <div class="foot"><button class="btn" id="remClose" type="button">Cancel</button><button class="btn danger" id="remGo" type="button" disabled>Send to Review</button></div>
 </dialog>
 <dialog class="imp" id="imp" aria-labelledby="impTitle">
   <div class="in">
@@ -679,6 +690,53 @@ $('f-devlist').addEventListener('click', e => {
 });
 $('p-form').onsubmit = e => { e.preventDefault(); save(); };
 $('p-save').onclick = save; $('p-cancel').onclick = closePanel; $('p-delete').onclick = removeUser;
+/* ---------- Remove users: a CSV of who's gone → Review as Left ---------- */
+let REMCSV = '';
+function remSummary(r, sent) {
+  const n = x => (x || 0).toLocaleString();
+  const found = r.found.map(u => `<tr><td><b>${esc(u.name)}</b><div class="muted">${esc(u.email)}</div></td><td class="muted">${esc(u.department)}</td></tr>`).join('')
+    + (r.count > r.found.length ? `<tr><td colspan="2" class="muted">…and ${n(r.count - r.found.length)} more.</td></tr>` : '');
+  const missing = r.notFound.map(m => `<li>${esc(m.email)}${m.list ? ` <span class="muted">· on ${esc(m.list)}, so not removed here</span>` : ' <span class="muted">· not on this list</span>'}</li>`).join('')
+    + (r.notFoundCount > r.notFound.length ? `<li>…and ${n(r.notFoundCount - r.notFound.length)} more.</li>` : '');
+  return `${sent ? `<div class="notice ok" style="margin:14px 0 0">${n(sent)} sent to Review as Left. Nobody has been removed yet. <a href="review"><b>Open Review</b></a></div>` : ''}
+    <div class="sum" style="grid-template-columns:1fr 1fr"><div><b>${n(r.count)}</b><span class="muted">${sent ? 'sent to Review' : 'to send to Review'}</span></div>
+      <div><b>${n(r.notFoundCount)}</b><span class="muted">not on ${esc(ME.listName)}</span></div></div>
+    ${found ? `<div class="chg" style="margin-top:12px"><table>${found}</table></div>` : ''}
+    ${missing ? `<h3 style="margin:16px 0 6px">Left out</h3><ul class="probs" style="margin-top:0">${missing}</ul>` : ''}`;
+}
+async function remRead(f) {
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { $('remOut').innerHTML = '<div class="notice" style="margin-top:14px">That file is over 5 MB.</div>'; return; }
+  const bytes = await f.arrayBuffer();
+  try { REMCSV = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { REMCSV = new TextDecoder('windows-1252').decode(bytes); }
+  $('remText').innerHTML = `<b>${esc(f.name)}</b> · choose another`;
+  $('remOut').innerHTML = '<p class="muted">Checking…</p>'; $('remGo').disabled = true;
+  try {
+    const r = await api('api/remove', { method: 'POST', body: JSON.stringify({ csv: REMCSV, dryRun: true }) });
+    $('remOut').innerHTML = remSummary(r, 0);
+    $('remGo').disabled = !r.count;
+    $('remGo').textContent = r.count ? `Send ${r.count.toLocaleString()} to Review` : 'Nobody to remove';
+  } catch (e) { $('remOut').innerHTML = `<div class="notice" style="margin-top:14px">${esc(e.message)}</div>`; }
+}
+$('removeBtn').onclick = () => {
+  REMCSV = ''; $('remFile').value = ''; $('remOut').innerHTML = ''; $('remGo').disabled = true; $('remGo').textContent = 'Send to Review';
+  $('remText').innerHTML = '<b>Choose a CSV</b> or drop it here'; $('remClose').textContent = 'Cancel'; $('rem').showModal();
+};
+$('remGo').onclick = async () => {
+  $('remGo').disabled = true;
+  try {
+    const r = await api('api/remove', { method: 'POST', body: JSON.stringify({ csv: REMCSV }) });
+    $('remOut').innerHTML = remSummary(r, r.sent);
+    $('remGo').textContent = 'Done'; $('remClose').textContent = 'Close'; REMCSV = '';
+    await load();
+  } catch (e) { $('remOut').insertAdjacentHTML('afterbegin', `<div class="notice" style="margin-top:14px">${esc(e.message)}</div>`); $('remGo').disabled = false; }
+};
+$('remClose').onclick = () => $('rem').close();
+$('remFile').onchange = () => remRead($('remFile').files[0]);
+$('remDrop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('remFile').click(); } });
+['dragenter', 'dragover'].forEach(ev => $('remDrop').addEventListener(ev, e => { e.preventDefault(); $('remDrop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => $('remDrop').addEventListener(ev, e => { e.preventDefault(); $('remDrop').classList.remove('over'); }));
+$('remDrop').addEventListener('drop', e => remRead(e.dataTransfer.files[0]));
 /* ---------- Edit (the panel's header): their name and email ---------- */
 function edHint() {
   const v = $('e-email').value.trim().toLowerCase();
@@ -748,7 +806,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && OPEN !== n
   try { ME = await api('api/me'); $('who').textContent = ME.email; } catch { return; }
   if (ME.listName) { $('listName').textContent = ME.listName; document.title = `${ME.listName} · Nscale Client Platforms`; }
   if (ME.list && ME.list !== 'users') $('p-org').remove();   // Users - CT: no Org chart (that's from Users - FTE)
-  ['addBtn', 'importBtn', 'matchBtn'].forEach(id => $(id).hidden = !ME.canEdit);
+  ['addBtn', 'importBtn', 'matchBtn', 'removeBtn'].forEach(id => $(id).hidden = !ME.canEdit);
   await load();
   const want = decodeURIComponent(location.hash.slice(1));
   if (want) openUser(want);

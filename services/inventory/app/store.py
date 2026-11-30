@@ -287,6 +287,16 @@ class Store:
                            [(i["id"], i["kind"], i["email"], i.get("name", ""), json.dumps(i.get("fields", {})),
                              json.dumps(i.get("changes", [])), t, by) for i in items])
 
+    def add_review(self, items: list[dict], by: str) -> int:
+        """Adds to what's waiting (a removal list), leaving the rest. Someone already waiting is replaced."""
+        t = now()
+        with self._lock, self._db() as db:
+            db.executemany(f"DELETE FROM {self.R} WHERE email = ?", [(i["email"],) for i in items])
+            db.executemany(f"INSERT INTO {self.R} (id, kind, email, name, fields, changes, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                           [(i["id"], i["kind"], i["email"], i.get("name", ""), json.dumps(i.get("fields", {})),
+                             json.dumps(i.get("changes", [])), t, by) for i in items])
+        return len(items)
+
     def drop_review(self, ids: list[str]) -> None:
         with self._lock, self._db() as db:
             db.executemany(f"DELETE FROM {self.R} WHERE id = ?", [(i,) for i in ids])

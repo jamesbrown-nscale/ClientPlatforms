@@ -70,7 +70,7 @@ let ME = null, ITEMS = [], KIND = 'new', BUSY = false;
 const WHAT = {
   new: 'In the file, not on Users yet. Accept adds them; Delete leaves them out.',
   changed: "On Users, but the file says something different. Accept makes the change; Keep as is leaves them as they are; Delete user takes them off Users.",
-  left: "On Users, but not in the file: they may have left. Delete user takes them off Users (into the recycle bin for 30 days); Keep leaves them.",
+  left: "On Users, but not in an import that was everyone, or on a removal list: they may have left. Delete user takes them off Users (into the recycle bin for 30 days); Keep leaves them.",
 };
 
 async function api(path, opts = {}) {
