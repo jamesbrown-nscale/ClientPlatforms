@@ -85,6 +85,8 @@ class Store:
                     kind TEXT PRIMARY KEY, settings TEXT NOT NULL DEFAULT '{}', secret TEXT DEFAULT '',
                     enabled INTEGER NOT NULL DEFAULT 1, last_sync TEXT, last_ok TEXT, last_error TEXT DEFAULT '',
                     last_count INTEGER, last_note TEXT DEFAULT '', updated_at TEXT, updated_by TEXT DEFAULT '');
+                CREATE TABLE IF NOT EXISTS stamps (
+                    key TEXT PRIMARY KEY, as_of TEXT NOT NULL, name TEXT DEFAULT '', set_by TEXT DEFAULT '', set_at TEXT);
             """)
             U, R, L = self.U, self.R, self.L
             db.executescript(f"""
@@ -241,6 +243,23 @@ class Store:
                        "ON CONFLICT(from_email) DO UPDATE SET to_email = excluded.to_email, created_at = excluded.created_at, "
                        "created_by = excluded.created_by", (from_email, to_email, now(), by))
 
+    def rename_user(self, old: str, new: str, by: str) -> None:
+        """A new email for someone on this list: everything of theirs moves to it. Their old email is
+        linked to the new one, so devices Jamf or Intune still have under it stay theirs."""
+        t = now()
+        with self._lock, self._db() as db:
+            db.execute(f"UPDATE {self.U} SET email = ?, updated_at = ?, updated_by = ? WHERE email = ?", (new, t, by, old))
+            db.execute(f"UPDATE {self.U} SET manager = ? WHERE manager = ?", (new, old))
+            db.execute(f"UPDATE {self.L} SET to_email = ? WHERE to_email = ?", (new, old))
+            db.execute(f"DELETE FROM {self.L} WHERE from_email = ?", (new,))
+            db.execute(f"INSERT INTO {self.L} (from_email, to_email, created_at, created_by) VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(from_email) DO UPDATE SET to_email = excluded.to_email", (old, new, t, by))
+
+    def repoint_manager(self, old: str, new: str) -> int:
+        """People on this list managed by `old` (on another list) are managed by `new` now."""
+        with self._lock, self._db() as db:
+            return db.execute(f"UPDATE {self.U} SET manager = ? WHERE manager = ?", (new, old)).rowcount
+
     def drop_link(self, from_email: str) -> bool:
         with self._lock, self._db() as db:
             return db.execute(f"DELETE FROM {self.L} WHERE from_email = ?", (from_email,)).rowcount > 0
@@ -273,6 +292,23 @@ class Store:
             db.executemany(f"DELETE FROM {self.R} WHERE id = ?", [(i,) for i in ids])
 
     # ----- connections -----
+
+    # ----- stamps: "Correct as {date}, updated by {name}" on a page (All Users) -----
+
+    def stamp(self, key: str) -> dict | None:
+        with self._db() as db:
+            r = db.execute("SELECT * FROM stamps WHERE key = ?", (key,)).fetchone()
+        return {"date": r["as_of"], "name": r["name"], "setBy": r["set_by"], "setAt": r["set_at"]} if r else None
+
+    def set_stamp(self, key: str, as_of: str, name: str, by: str) -> None:
+        with self._lock, self._db() as db:
+            db.execute("INSERT INTO stamps (key, as_of, name, set_by, set_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET "
+                       "as_of = excluded.as_of, name = excluded.name, set_by = excluded.set_by, set_at = excluded.set_at",
+                       (key, as_of, name, by, now()))
+
+    def clear_stamp(self, key: str) -> None:
+        with self._lock, self._db() as db:
+            db.execute("DELETE FROM stamps WHERE key = ?", (key,))
 
     def connection(self, kind: str) -> dict | None:
         with self._db() as db:

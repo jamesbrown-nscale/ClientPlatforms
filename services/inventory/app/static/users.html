@@ -80,6 +80,7 @@
 <aside class="panel" id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="p-title">
   <div class="phd">
     <div style="min-width:0"><span id="p-badge"></span><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap"><h2 id="p-title"></h2><button class="btn small" id="p-convert" type="button" hidden title="Move them from Users - CT to Users - FTE">Convert to FTE</button></div><div class="muted" id="p-sub"></div></div>
+    <button class="btn small x" id="p-edit" type="button" hidden title="Change their name or email">Edit</button>
     <a class="btn small x" id="p-org" href="/org/">Org chart</a>
     <button class="btn small" id="p-close" type="button" aria-label="Close">Close</button>
   </div>
@@ -120,6 +121,18 @@
   </div>
 </aside>
 
+<dialog class="imp" id="edDlg" aria-labelledby="edTitle" style="width:min(480px, calc(100vw - 32px))">
+  <form method="dialog" id="edForm" autocomplete="off">
+  <div class="in">
+    <h2 id="edTitle">Edit details</h2>
+    <div class="field"><label class="l" for="e-name">Name</label><input type="text" id="e-name" maxlength="200" required></div>
+    <div class="field"><label class="l" for="e-email">Email</label><input type="email" id="e-email" maxlength="254" required>
+      <div class="hint" id="e-emailHint"></div></div>
+    <div class="notice" id="e-notice" hidden style="margin:12px 0 0"></div>
+  </div>
+  <div class="foot"><button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn primary" value="go" id="e-go" type="submit">Save</button></div>
+  </form>
+</dialog>
 <dialog class="imp" id="conv" aria-labelledby="convTitle" style="width:min(520px, calc(100vw - 32px))">
   <form method="dialog" id="convForm" autocomplete="off">
   <div class="in">
@@ -469,6 +482,7 @@ async function openUser(email) {
   setType(DRAFT.type); drawPlat();
   $('p-foot').hidden = !can; $('p-delete').hidden = !u;
   $('p-convert').hidden = !(u && can && ME.list === 'users-ct');
+  $('p-edit').hidden = !(u && can);
   $('p-notice').hidden = true;
   $('panel').hidden = $('scrim').hidden = false;
   history.replaceState(null, '', u ? '#' + encodeURIComponent(u.email) : location.pathname);
@@ -665,6 +679,29 @@ $('f-devlist').addEventListener('click', e => {
 });
 $('p-form').onsubmit = e => { e.preventDefault(); save(); };
 $('p-save').onclick = save; $('p-cancel').onclick = closePanel; $('p-delete').onclick = removeUser;
+/* ---------- Edit (the panel's header): their name and email ---------- */
+function edHint() {
+  const v = $('e-email').value.trim().toLowerCase();
+  $('e-emailHint').textContent = v && v !== OPEN ? `Was ${OPEN}. Their tags, devices and the people they manage move to the new email; devices Jamf or Intune still have under the old one stay theirs.` : '';
+}
+$('p-edit').onclick = () => {
+  const u = ALL.find(x => x.email === OPEN); if (!u) return;
+  $('e-name').value = u.name || ''; $('e-email').value = u.email;
+  $('e-notice').hidden = true; $('e-go').disabled = false; edHint();
+  $('edDlg').showModal(); $('e-name').focus();
+};
+$('e-email').addEventListener('input', edHint);
+$('edForm').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'go') return;
+  e.preventDefault();
+  if (!$('edForm').reportValidity()) return;
+  $('e-go').disabled = true;
+  try {
+    const u = await api('api/users/' + encodeURIComponent(OPEN) + '/details', { method: 'POST', body: JSON.stringify({ name: $('e-name').value.trim(), email: $('e-email').value.trim() }) });
+    $('edDlg').close();
+    await load(); openUser(u.email);
+  } catch (err) { $('e-notice').hidden = false; $('e-notice').textContent = err.message; $('e-go').disabled = false; }
+});
 /* ---------- Convert to FTE (on Users - CT): add them to Users - FTE, then take them off CT ---------- */
 // Contractor tags in an email (ahmed.qureshi.ct@, jo-contractor@) come off for the suggested FTE email.
 const fteEmail = e => e.replace(/[._-](ct|contractor|contract|ext|external)(?=@)/i, '');

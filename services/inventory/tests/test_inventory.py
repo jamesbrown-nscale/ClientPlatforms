@@ -899,3 +899,41 @@ def test_convert_contractor_to_fte(c, fake):
     assert r["url"] == "/users/#ahmed.qureshi%40nscale.com"
     ct = {x["email"]: x for x in c.get("/users-ct/api/users", headers=CV).json()["items"]}
     assert "ahmed.qureshi.ct@nscale.com" not in ct and ct["helper.ct@nscale.com"]["manager"] == "ahmed.qureshi@nscale.com"
+
+
+def test_all_users_correct_as(c):
+    """The "Correct as {date}, updated by {name}" stamp on All Users: anyone with access sees it, editors set it."""
+    AE, AV = who("all-users", "edit"), who("all-users", "view")
+    assert c.get("/all-users/api/stamp", headers=AV).json() == {"stamp": None}
+    assert c.get("/all-users/api/me", headers=AV).json()["canEdit"] is False
+    assert c.put("/all-users/api/stamp", headers=AV, json={"date": "2026-11-30", "name": "James Brown"}).status_code == 403
+    assert c.put("/all-users/api/stamp", headers=AE, json={"date": "30/11/2026", "name": "James"}).status_code == 422
+    assert c.put("/all-users/api/stamp", headers=AE, json={"date": "2026-11-30", "name": "  "}).status_code == 422
+    s = c.put("/all-users/api/stamp", headers=AE, json={"date": "2026-11-30", "name": " James  Brown "}).json()["stamp"]
+    assert (s["date"], s["name"], s["setBy"]) == ("2026-11-30", "James Brown", "admin@nscale.com")
+    assert c.get("/all-users/api/stamp", headers=AV).json()["stamp"]["name"] == "James Brown"
+    assert c.delete("/all-users/api/stamp", headers=AV).status_code == 403
+    assert c.delete("/all-users/api/stamp", headers=AE).json() == {"stamp": None}
+
+
+def test_edit_name_and_email(c, fake):
+    """Edit in the panel: a new name and email; tags, devices, links and the people they manage move with them."""
+    CE, CV = who("users-ct", "edit"), who("users-ct", "view")
+    connect_jamf(c)
+    c.post("/devices/api/sync", headers=DE)
+    c.post("/users/api/users", headers=UE, json={"email": "amy.chen@nscale.com", "name": "Amy", "type": "VIP", "primaryDevice": "C02AAA"})
+    c.post("/users/api/users", headers=UE, json={"email": "kim@nscale.com", "name": "Kim", "manager": "amy.chen@nscale.com"})
+    c.post("/users-ct/api/users", headers=CE, json={"email": "pat.ct@nscale.com", "name": "Pat", "manager": "amy.chen@nscale.com"})
+    url = "/users/api/users/amy.chen@nscale.com/details"
+    assert c.post(url, headers=UV, json={"name": "Amy", "email": "amy@nscale.com"}).status_code == 403
+    assert c.post(url, headers=UE, json={"name": "Amy", "email": "kim@nscale.com"}).status_code == 409
+    assert c.post(url, headers=UE, json={"name": "Amy", "email": "pat.ct@nscale.com"}).status_code == 409   # on the other list
+    assert c.post(url, headers=UE, json={"name": " ", "email": "amy@nscale.com"}).status_code == 422
+    u = c.post(url, headers=UE, json={"name": "Amy  Chen", "email": "Amy.Chen2@nscale.com"}).json()
+    assert (u["email"], u["name"], u["type"]) == ("amy.chen2@nscale.com", "Amy Chen", "VIP")
+    assert u["primaryDevice"]["name"] == "MBP-AMY"   # Jamf still says amy.chen@: linked
+    users = {x["email"]: x for x in c.get("/users/api/users", headers=UV).json()["items"]}
+    assert "amy.chen@nscale.com" not in users and users["kim@nscale.com"]["manager"] == "amy.chen2@nscale.com"
+    assert c.get("/users-ct/api/users", headers=CV).json()["items"][0]["manager"] == "amy.chen2@nscale.com"
+    # just the name
+    assert c.post("/users/api/users/amy.chen2@nscale.com/details", headers=UE, json={"name": "A. Chen", "email": "amy.chen2@nscale.com"}).json()["name"] == "A. Chen"

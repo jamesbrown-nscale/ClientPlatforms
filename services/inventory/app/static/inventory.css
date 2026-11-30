@@ -126,7 +126,7 @@ dt { color: var(--text2); font-size: 13px; }
 dd { margin: 0; overflow-wrap: anywhere; }
 h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text2); margin: 22px 0 10px; }
 label.l { display: block; font-weight: 600; margin: 14px 0 6px; }
-.field input[type=text], .field input[type=email], .field input[type=search], .field select {
+.field input[type=text], .field input[type=email], .field input[type=search], .field input[type=date], .field select {
   width: 100%; height: 40px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; outline: none; }
 .field input:focus, .field select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,65,243,.12); }
 .field input:disabled { background: var(--page); color: var(--text2); }

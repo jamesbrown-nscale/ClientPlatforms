@@ -89,3 +89,7 @@ def departments_viewer(request: Request) -> User:
 
 def all_users_viewer(request: Request) -> User:
     return _require(request, ALL_USERS)
+
+
+def all_users_editor(request: Request) -> User:
+    return _require(request, ALL_USERS, "edit")

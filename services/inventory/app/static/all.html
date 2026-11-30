@@ -13,6 +13,16 @@
   .b-fte { background: var(--surface); color: var(--primary); }
   .b-ct { background: #F1E8FF; color: #5B2DA8; }
   tr[data-url] { cursor: pointer; }
+  .titlerow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .stamp { display: inline-flex; align-items: center; gap: 8px; background: var(--ok-fill); color: var(--ok-text); border-radius: 999px;
+           padding: 4px 6px 4px 12px; font-size: 13px; font-weight: 500; }
+  .stamp svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .stamp b { font-weight: 600; }
+  .stamp button { all: unset; cursor: pointer; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.6); }
+  .stamp button:hover { background: #fff; }
+  .stamp.none { background: none; padding: 0; }
+  .stamp.none button { background: none; border: 1px dashed var(--border); color: var(--text2); padding: 4px 12px; font-size: 13px; }
+  .stamp.none button:hover { border-color: var(--primary); color: var(--primary); }
 </style>
 </head>
 <body>
@@ -27,7 +37,7 @@
 <main>
   <div class="head">
     <div>
-      <h1>All Users</h1>
+      <div class="titlerow"><h1>All Users</h1><span id="stamp"></span></div>
       <p class="sub">Everyone on Users - FTE and Users - CT in one list. Click someone to open them on their own list, where they're edited, imported and matched to devices.</p>
     </div>
     <div class="acts"><a class="btn" id="csvBtn" href="api/users.csv" download>Download CSV</a><button class="btn" id="importBtn" type="button">Import CSV</button></div>
@@ -74,6 +84,18 @@
   </div>
 </main>
 
+<dialog class="imp" id="stampDlg" aria-labelledby="stTitle" style="width:min(440px, calc(100vw - 32px))">
+  <form method="dialog" id="stForm" autocomplete="off">
+  <div class="in">
+    <h2 id="stTitle">Correct as</h2>
+    <p class="sub" style="margin:0 0 6px">Shown at the top of All Users for everyone: the date the list was last checked, and who checked it.</p>
+    <div class="field"><label class="l" for="st-date">Date</label><input type="date" id="st-date" required></div>
+    <div class="field"><label class="l" for="st-name">Updated by</label><input type="text" id="st-name" maxlength="120" required></div>
+    <div class="notice" id="st-notice" hidden style="margin:12px 0 0"></div>
+  </div>
+  <div class="foot"><button class="btn danger" value="clear" id="st-clear" type="submit" formnovalidate style="margin-right:auto">Clear</button><button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn primary" value="go" type="submit">Save</button></div>
+  </form>
+</dialog>
 <dialog class="imp" id="imp" aria-labelledby="impTitle">
   <div class="in">
     <h2 id="impTitle">Import users from a CSV</h2>
@@ -359,11 +381,49 @@ $('imp').addEventListener('close', async () => { try { ALL = (await api('api/use
 
 let VIEW = [];   // who the table shows, in its order (for Download CSV)
 csvDownload($('csvBtn'), { total: () => ALL.length, view: () => VIEW });
+/* ---------- "Correct as {date}, updated by {name}" next to the heading ---------- */
+let ME = null, STAMP = null;
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+const longDate = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+function drawStamp() {
+  const el = $('stamp'), can = ME?.canEdit;
+  if (STAMP) {
+    el.className = 'stamp';
+    el.title = `Set by ${STAMP.setBy}${STAMP.setAt ? ' on ' + new Date(STAMP.setAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}`;
+    el.innerHTML = `${TICK}<span>Correct as <b>${esc(longDate(STAMP.date))}</b> · updated by <b>${esc(STAMP.name)}</b></span>${can ? '<button type="button" id="stampBtn">Update</button>' : ''}`;
+  } else {
+    el.className = 'stamp none'; el.title = '';
+    el.innerHTML = can ? '<button type="button" id="stampBtn">Mark as correct</button>' : '';
+  }
+  $('stampBtn')?.addEventListener('click', openStamp);
+}
+function openStamp() {
+  const t = new Date(), today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  $('st-date').value = today;   // marking it correct is usually for today, by you
+  $('st-name').value = ME?.name || '';
+  $('st-clear').hidden = !STAMP; $('st-notice').hidden = true;
+  $('stampDlg').showModal(); $('st-date').focus();
+}
+$('stForm').addEventListener('submit', async e => {
+  const v = e.submitter?.value;
+  if (v !== 'go' && v !== 'clear') return;
+  e.preventDefault();
+  if (v === 'go' && !$('stForm').reportValidity()) return;
+  try {
+    const res = await fetch('api/stamp', { method: v === 'go' ? 'PUT' : 'DELETE', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'nscale-admin' },
+      body: v === 'go' ? JSON.stringify({ date: $('st-date').value, name: $('st-name').value.trim() }) : undefined });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { const d = j.detail; throw new Error(Array.isArray(d) ? d.map(x => (x.msg || '').replace(/^Value error, /, '')).join('; ') : (d || `Error ${res.status}`)); }
+    STAMP = j.stamp; drawStamp(); $('stampDlg').close();
+  } catch (err) { $('st-notice').hidden = false; $('st-notice').textContent = err.message; }
+});
 const CF = colFilters({ rows: () => ALL, matches: (u, col) => matches(u, col), onChange: draw });
 
 (async () => {
   try {
-    const me = await api('api/me'); $('who').textContent = me.email;
+    const me = await api('api/me'); $('who').textContent = me.email; ME = me;
+    api('api/stamp').then(r => { STAMP = r.stamp; drawStamp(); }).catch(() => {});
     const r = await api('api/users');
     ALL = r.items;
     $('dept').innerHTML = '<option value="">Every department</option>' + r.departments.map(d => `<option>${esc(d)}</option>`).join('');

@@ -778,6 +778,37 @@ def change_user(email: str, body: UserChange, user: User = Depends(auth.users_ed
     return _one(email)
 
 
+class DetailsIn(BaseModel):
+    name: str = Field(max_length=200)
+    email: str = Field(max_length=254)
+
+
+@users_app.post("/api/users/{email}/details")
+def change_details(email: str, body: DetailsIn, user: User = Depends(auth.users_editor)):
+    """Edit in a user's panel: their name and email. A new email carries everything with it (see rename_user),
+    and people on the other list they manage point at it."""
+    old, new = email.lower(), clean_email(body.email)
+    if not book.user(old):
+        raise HTTPException(404, "User not found.")
+    if not EMAIL.match(new):
+        raise ValueError("Enter a valid email address.")
+    name = re.sub(r"\s+", " ", body.name).strip()
+    if not name:
+        raise ValueError("Enter their name.")
+    if new != old:
+        if book.user(new):
+            raise HTTPException(409, f"{new} is already on {LISTS[auth.LIST.get()][0]}.")
+        for k, ls in _other_lists():
+            if ls.user(new):
+                raise HTTPException(409, f"{new} is on {LISTS[k][0]}.")
+        book.rename_user(old, new, user.email)
+        for _, ls in _other_lists():
+            ls.repoint_manager(old, new)
+        log.info(json.dumps({"severity": "NOTICE", "message": "user email changed", "from": old, "to": new, "by": user.email}))
+    book.save_users([{"email": new, "name": name}], user.email)
+    return _one(new)
+
+
 @users_app.delete("/api/users/{email}")
 def delete_user(email: str, user: User = Depends(auth.users_editor)):
     if not book.delete_users([email.lower()], by=user.email):
@@ -1421,6 +1452,7 @@ def all_users() -> list[dict]:
 all_app = FastAPI(title="Nscale All Users", docs_url=None, redoc_url=None, openapi_url=None)
 all_app.mount("/static", _Static(directory=STATIC), name="static")
 all_app.add_exception_handler(HTTPException, _http_error)
+all_app.add_exception_handler(ValueError, _value_error)
 
 
 @all_app.get("/")
@@ -1432,8 +1464,39 @@ def all_page(request: Request):
 
 @all_app.get("/api/me")
 def all_me(user: User = Depends(auth.all_users_viewer)):
-    return {"email": user.email, "name": user.name, "level": user.level,
+    return {"email": user.email, "name": user.name, "level": user.level, "canEdit": user.can_edit,
             "lists": [{"id": k, "name": v[0], "url": f"/{k}/"} for k, v in LISTS.items()]}
+
+
+# "Correct as {date}, updated by {name}" at the top of All Users: set by someone with edit on All Users.
+class StampIn(BaseModel):
+    date: str = Field(max_length=10)
+    name: str = Field(max_length=120)
+
+
+@all_app.get("/api/stamp")
+def all_stamp(user: User = Depends(auth.all_users_viewer)):
+    return {"stamp": store.stamp(ALL_USERS)}
+
+
+@all_app.put("/api/stamp")
+def set_all_stamp(body: StampIn, user: User = Depends(auth.all_users_editor)):
+    try:
+        datetime.strptime(body.date, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError("Pick a date.")
+    name = re.sub(r"\s+", " ", body.name).strip()
+    if not name:
+        raise ValueError("Enter who updated it.")
+    store.set_stamp(ALL_USERS, body.date, name, user.email)
+    log.info(json.dumps({"severity": "NOTICE", "message": "all users marked correct", "date": body.date, "name": name, "by": user.email}))
+    return {"stamp": store.stamp(ALL_USERS)}
+
+
+@all_app.delete("/api/stamp")
+def clear_all_stamp(user: User = Depends(auth.all_users_editor)):
+    store.clear_stamp(ALL_USERS)
+    return {"stamp": None}
 
 
 @all_app.get("/api/users")
