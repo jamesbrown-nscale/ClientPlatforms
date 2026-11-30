@@ -874,7 +874,7 @@ def test_convert_contractor_to_fte(c, fake):
     CE, CV = who("users-ct", "edit"), who("users-ct", "view")
     connect_jamf(c)
     fake.computers.append(computer(9, "MBP-AQ", "C02AQ9", "ahmed.qureshi.ct@nscale.com"))
-    c.post("/devices/api/sync", headers=DE)
+    assert c.post("/devices/api/connections/jamf/test", headers=DA).json()["ok"]   # reads the devices now
     c.post("/users/api/users", headers=UE, json={"email": "boss@nscale.com", "name": "Boss"})
     assert c.post("/users-ct/api/users", headers=CE, json={"email": "ahmed.qureshi.ct@nscale.com", "name": "Ahmed Q", "department": "Engineering",
                                                             "title": "Contractor", "type": "VIP", "platform": "Mac", "location": "Leeds",
@@ -920,7 +920,7 @@ def test_edit_name_and_email(c, fake):
     """Edit in the panel: a new name and email; tags, devices, links and the people they manage move with them."""
     CE, CV = who("users-ct", "edit"), who("users-ct", "view")
     connect_jamf(c)
-    c.post("/devices/api/sync", headers=DE)
+    assert c.post("/devices/api/connections/jamf/test", headers=DA).json()["ok"]   # reads the devices now
     c.post("/users/api/users", headers=UE, json={"email": "amy.chen@nscale.com", "name": "Amy", "type": "VIP", "primaryDevice": "C02AAA"})
     c.post("/users/api/users", headers=UE, json={"email": "kim@nscale.com", "name": "Kim", "manager": "amy.chen@nscale.com"})
     c.post("/users-ct/api/users", headers=CE, json={"email": "pat.ct@nscale.com", "name": "Pat", "manager": "amy.chen@nscale.com"})
