@@ -1,23 +1,25 @@
 /* Column filters on the Users pages (All Users, Users - FTE, Users - CT): the funnel next to the Type and
- * Platform headings opens the column's values to tick. Nothing ticked = everything.
+ * Platform headings (and Primary device: Jamf, Intune, Device gone or Blank) opens the column's values to tick. Nothing ticked = everything.
  *
  *   const CF = colFilters({ rows: () => ALL, matches: (u, skipCol) => ..., onChange: draw });
  *   CF.passes(u, skipCol)   in the page's matches(): false if a ticked column filter rules u out
  *   CF.drawButtons()        in the page's draw(): shows which funnels are on
  *   CF.active()             true while anything is ticked
  *
- * A heading gets a funnel with <button class="flt" data-col="type|platform"> after its sort button.
+ * A heading gets a funnel with <button class="flt" data-col="type|platform|device"> after its sort button.
  * The counts in a list are within every other filter, so they add up to what the table would show. */
 (function () {
   const FUNNEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>';
-  const NAMES = { type: 'Type', platform: 'Platform' };
-  const ORDER = { type: ['VIP', 'Standard'], platform: ['Mac', 'Windows', 'Linux', ''] };
+  const NAMES = { type: 'Type', platform: 'Platform', device: 'Primary device' };
+  const ORDER = { type: ['VIP', 'Standard'], platform: ['Mac', 'Windows', 'Linux', ''], device: ['Jamf', 'Intune', 'Device gone', ''] };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   window.colFilters = function ({ rows, matches, onChange }) {
-    const COLF = { type: new Set(), platform: new Set() };
-    const val = (u, col) => col === 'type' ? (u.type || '') : (u.platform || '');
-    const label = (col, v) => col === 'platform' && !v ? 'None' : v;
+    const COLF = { type: new Set(), platform: new Set(), device: new Set() };
+    // Primary device: where it's managed (Jamf or Intune), Device gone (no longer in either), or '' (none).
+    const device = u => { const d = u.primaryDevice; return !d ? '' : d.missing ? 'Device gone' : (d.platform || ''); };
+    const val = (u, col) => col === 'type' ? (u.type || '') : col === 'device' ? device(u) : (u.platform || '');
+    const label = (col, v) => !v ? (col === 'device' ? 'Blank' : col === 'platform' ? 'None' : v) : v;
     let POP = null;   // {col, el, btn} while a list is open
 
     function passes(u, skipCol) {

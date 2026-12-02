@@ -65,7 +65,7 @@
         <th data-sort="location" class="hide-sm"><button type="button">Location</button></th>
         <th data-sort="type"><button type="button">Type</button><button type="button" class="flt" data-col="type"></button></th>
         <th data-sort="platform"><button type="button">Platform</button><button type="button" class="flt" data-col="platform"></button></th>
-        <th data-sort="device"><button type="button">Primary device</button></th>
+        <th data-sort="device"><button type="button">Primary device</button><button type="button" class="flt" data-col="device"></button></th>
       </tr></thead>
       <tbody id="rows"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
     </table></div>
@@ -152,7 +152,7 @@
 <dialog class="imp" id="rem" aria-labelledby="remTitle">
   <div class="in">
     <h2 id="remTitle">Remove users</h2>
-    <p class="sub" style="margin:0">Upload a CSV of the people to take off this list: an <b>Email</b> column, or just one email on each row. Nobody is removed straight away: they go to <b>Review</b> as <b>Left</b>, where <b>Delete user</b> takes them off (into the recycle bin for 30 days) and <b>Keep</b> leaves them. Anything already waiting in Review stays.</p>
+    <p class="sub" style="margin:0">Upload a CSV of the people to take off this list: an <b>Email</b> column, or just one email on each row. Nobody is removed straight away: they go to <b>Review</b> as <b>Left</b>, where <b>Delete user</b> takes them off (into the recycle bin for 30 days) and <b>Keep</b> leaves them. Anything already waiting in Review stays. <a href="api/remove-template.csv" download>Download a template</a> (only the Email column is read).</p>
     <label class="drop" id="remDrop" tabindex="0"><input type="file" id="remFile" accept=".csv,.txt,text/csv,text/plain" hidden>
       <span id="remText"><b>Choose a CSV</b> or drop it here</span></label>
     <div id="remOut"></div>

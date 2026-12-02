@@ -946,6 +946,9 @@ def test_remove_users_csv(c):
         c.post("/users/api/users", headers=UE, json={"email": e, "name": e.split("@")[0].title(), "department": "Ops"})
     c.post("/users-ct/api/users", headers=CE, json={"email": "pat.ct@nscale.com", "name": "Pat"})
     c.post("/users/api/import", headers=UE, json={"csv": "Email,Name\nnew@nscale.com,New"})   # waiting in Review already
+    t = c.get("/users/api/remove-template.csv", headers=UV)
+    assert t.text.lstrip("\ufeff").startswith("Email,Name,Reason") and "remove-users-template.csv" in t.headers["content-disposition"]
+    assert c.post("/users/api/remove", headers=UE, json={"csv": t.text, "dryRun": True}).json()["notFound"][0]["email"] == "amy.chen@nscale.com"
     assert c.post("/users/api/remove", headers=UV, json={"csv": "amy@nscale.com"}).status_code == 403
     assert c.post("/users/api/remove", headers=UE, json={"csv": "Name\nAmy"}).status_code == 422   # no emails
     dry = c.post("/users/api/remove", headers=UE, json={"csv": "Name,E-mail address\nAmy,AMY@nscale.com\nX,pat.ct@nscale.com\nY,zed@nscale.com\nA,amy@nscale.com",

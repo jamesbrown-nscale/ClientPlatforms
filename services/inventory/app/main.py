@@ -1140,6 +1140,13 @@ def removal_emails(text: str) -> list[str]:
     return out
 
 
+@users_app.get("/api/remove-template.csv")
+def remove_template(user: User = Depends(auth.users_viewer)):
+    """A CSV to fill in for Remove users: Email is what counts; Name and Reason are for whoever fills it in."""
+    cols = [("email", "Email"), ("name", "Name"), ("reason", "Reason")]
+    return _csv(cols, [{"email": "amy.chen@nscale.com", "name": "Amy Chen", "reason": "Left 28 Nov 2026"}], "remove-users-template.csv")
+
+
 @users_app.post("/api/remove")
 def remove_users(body: RemoveIn, user: User = Depends(auth.users_editor)):
     """Remove users: everyone in the CSV who's on this list goes to Review as Left, added to what's
