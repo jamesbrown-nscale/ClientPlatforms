@@ -167,6 +167,13 @@
   .kb-file { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; text-decoration: none; font-size: 13px; color: var(--text); }
   .kb-file::before { content: ""; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E") center/contain no-repeat; color: var(--primary); }
   .kb-file:hover { border-color: var(--primary); }
+  .kb-embed { margin: 0 0 14px; }
+  .kb-embedframe { display: block; width: 100%; height: 480px; border: 0; background: transparent; }
+  .kb-embedbar { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text2); background: var(--soft); border: 1px solid var(--line); border-radius: 8px 8px 0 0; padding: 4px 8px; }
+  .kb-embedbar button, .kb-embedbar a { border: 1px solid var(--line); background: #fff; border-radius: 6px; font-size: 12px; padding: 1px 8px; cursor: pointer; color: var(--text); text-decoration: none; }
+  .kb-editing .kb-embed { border: 1px dashed var(--border); border-radius: 8px; }
+  .kb-editing .kb-embed.ProseMirror-selectednode { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .kb-editing .kb-embedframe { pointer-events: none; }
 
   /* Editor */
   .edhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -592,7 +599,8 @@ async function showSpace(sid) {
 
 /* ---------- Reading an article ---------- */
 function decorate(root) {
-  KBEditor?.highlight(root);
+  window.KBEditor?.highlight(root);
+  window.KBEditor?.mountEmbeds(root);
   root.querySelectorAll('pre').forEach(pre => {
     if (pre.querySelector('.copy')) return;
     const code = pre.querySelector('code');
@@ -790,6 +798,13 @@ async function uploadFile(aid, file) {
   if (!res.ok) throw new Error(j.detail || res.statusText);
   return j;
 }
+async function uploadPage(aid, file) {
+  const res = await fetch(`api/articles/${aid}/embed`, { method: 'POST', body: file,
+    headers: { 'Content-Type': 'text/html', 'X-File-Name': encodeURIComponent(file.name || 'page.html'), 'X-Requested-With': 'nscale-admin' } });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.detail || res.statusText);
+  return j;
+}
 async function askLink({ title, label, value, link }) {
   if (!link) return cp.prompt({ title, label, value });
   return new Promise(resolve => {
@@ -870,7 +885,7 @@ async function showEditor(aid) {
   const changed = () => { dirty = true; state('Unsaved changes'); clearTimeout(timer); timer = setTimeout(() => save().catch(() => {}), 1200); };
   SAVE = () => save().catch(() => {});
   await waitForEditor();
-  ED = KBEditor.create({ element: $('eBody'), toolbar: $('eTb'), content: startBody, upload: f => uploadFile(aid, f), ask: askLink, onChange: changed });
+  ED = KBEditor.create({ element: $('eBody'), toolbar: $('eTb'), content: startBody, upload: f => uploadFile(aid, f), uploadPage: f => uploadPage(aid, f), ask: askLink, onChange: changed });
   ED.flush = async () => { clearTimeout(timer); await save(); };
   ED.dirty = () => dirty || !!saving;
   // Leaving the page: send what's unsaved now (keepalive outlives the page, up to 64 KB).
@@ -1064,22 +1079,27 @@ async function importDialog() {
   const here = OPEN_SPACE || SPACES[0].id;
   d.innerHTML = `<form method="dialog"><h2>Import</h2>
     <p class="muted" style="margin:0">Each document becomes a draft article you can check and publish, with its formatting, tables and pictures.</p>
-    <ul class="muted" style="margin:8px 0 0;padding-left:18px"><li><b>Word</b>: a .docx file</li><li><b>Confluence page</b>: the page saved as HTML (.html)</li>
+    <ul class="muted" style="margin:8px 0 0;padding-left:18px"><li><b>Word</b>: a .docx file</li><li><b>A web page or Confluence page</b> saved as HTML (.html): keep its design, or turn it into text</li>
       <li><b>Confluence space</b>: Space settings → Export space → HTML, then the .zip it makes. Its page tree is kept.</li></ul>
     <label class="f" for="imSpace">Into</label><select id="imSpace" style="width:100%">${SPACES.map(s => `<option value="${esc(s.id)}" ${s.id === here ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
     <label class="f" for="imFile">File</label><input type="file" id="imFile" accept=".docx,.html,.htm,.zip" required>
+    <div id="imHow" hidden><label class="f">A web page</label><div class="pick" style="margin-top:0">
+      <label><input type="radio" name="imKeep" value="1" checked><span><b>Keep its design</b><br><span class="muted">Shown exactly as it looks, inside the article: diagrams, cards, colours and fonts. Its text is searchable; to change it, replace the page. Scripts never run.</span></span></label>
+      <label><input type="radio" name="imKeep" value="0"><span><b>Turn it into an editable article</b><br><span class="muted">Text, headings, lists, tables and code you can edit here. Its own layout and styling are left behind.</span></span></label></div></div>
     <div class="muted" id="imOut" style="margin-top:10px"></div>
     <div class="notice" id="imErr" hidden style="margin-top:12px"></div>
     <div class="foot"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" value="ok" id="imGo">Import</button></div></form>`;
   document.body.append(d);
+  $('imFile').onchange = () => { $('imHow').hidden = !/\.html?$/i.test($('imFile').files[0]?.name || ''); };
   d.querySelector('form').onsubmit = async e => {
     if (e.submitter?.value !== 'ok') return;
     e.preventDefault();
     const f = $('imFile').files[0]; if (!f) return;
+    const keep = /\.html?$/i.test(f.name) && d.querySelector('input[name=imKeep]:checked')?.value === '1';
     const go = $('imGo'); go.disabled = true; go.textContent = 'Importing…'; $('imErr').hidden = true;
     try {
       const sid = $('imSpace').value;
-      const res = await fetch(`api/import?space=${encodeURIComponent(sid)}`, { method: 'POST', body: f,
+      const res = await fetch(`api/import?space=${encodeURIComponent(sid)}${keep ? '&keep=true' : ''}`, { method: 'POST', body: f,
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name), 'X-Requested-With': 'nscale-admin' } });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.detail || res.statusText);

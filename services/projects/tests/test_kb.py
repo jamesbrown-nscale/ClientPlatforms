@@ -241,3 +241,34 @@ def test_import_word_html_confluence(c):
     assert child["parentId"] == home["id"]
     assert 'src="/kb/api/files/' in home["draft"]["body"] and 'class="kb-file"' in child["draft"]["body"]
     assert c.post(f"/kb/api/import?space={sid}", headers={**AMY, "X-File-Name": "x.exe"}, content=b"MZ").status_code == 422
+
+
+def test_keep_a_page_with_its_design(c):
+    sid = space(c)
+    page = (b'<!doctype html><html><head><title>Mac Migration Routes</title><style>.card > h2 { color: #2D6A4F; }</style>'
+            b'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans"><link rel="stylesheet" href="https://evil.example/x.css">'
+            b'<meta http-equiv="refresh" content="0;url=https://evil.example"><script>alert(1)</script></head>'
+            b'<body><div class="card" onclick="steal()"><h2>Legacy A</h2><p>JumpCloud installed manually</p>'
+            b'<a href="javascript:alert(1)">x</a><a href="https://apple.com">ABM</a><iframe src="https://evil.example"></iframe></div></body></html>')
+    r = c.post(f"/kb/api/import?space={sid}&keep=true", headers={**AMY, "X-File-Name": "routes.html"}, content=page)
+    assert r.status_code == 200, r.text
+    a = r.json()["articles"][0]
+    assert a["title"] == "Mac Migration Routes"
+    body = c.get(f"/kb/api/articles/{a['id']}", headers=AMY).json()["draft"]["body"]
+    assert body.startswith('<div class="kb-embed" data-src="/kb/api/embed/') and 'data-title="Mac Migration Routes"' in body
+    src = body.split('data-src="')[1].split('"')[0]
+    g = c.get(src, headers=AMY)
+    html = g.text
+    assert g.headers["content-type"].startswith("text/html") and "default-src 'none'" in g.headers["content-security-policy"]
+    assert ".card > h2 { color: #2D6A4F; }" in html and "fonts.googleapis.com" in html          # its design stays
+    for bad in ("<script", "onclick", "javascript:", "<iframe", "evil.example", "http-equiv"):
+        assert bad not in html, bad
+    assert 'target="_blank"' in html
+    assert c.get(src, headers=VIC).status_code == 404                                           # a draft's page is for editors
+    c.post(f"/kb/api/articles/{a['id']}/publish", headers=AMY, json={})
+    assert c.get(src, headers=VIC).status_code == 200
+    assert [x["id"] for x in c.get("/kb/api/search", headers=VIC, params={"q": "jumpcloud manually"}).json()["results"]] == [a["id"]]
+    # Pasted into an article from the editor, too; only our own pages can be framed.
+    up = c.post(f"/kb/api/articles/{a['id']}/embed", headers={**AMY, "X-File-Name": "x.html"}, content=b"<p>Hello</p>").json()
+    assert up["url"].startswith("/kb/api/embed/")
+    assert "data-src" not in kbhtml.clean('<div class="kb-embed" data-src="https://evil.example/x"></div>')

@@ -195,6 +195,81 @@ const FileChip = Node.create({
   },
 });
 
+/* ---------- A web page kept with its own design ---------- */
+/* Shown in a frame that can't run scripts (sandbox, and the server's policy), sized to the page. */
+function frameFor(src, title) {
+  const f = document.createElement('iframe');
+  f.className = 'kb-embedframe';
+  f.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+  f.setAttribute('referrerpolicy', 'no-referrer');
+  f.title = title || 'Web page';
+  f.loading = 'lazy';
+  f.src = src;
+  const fit = () => {
+    try {
+      const doc = f.contentDocument;
+      if (!doc?.documentElement) return;
+      f.style.height = Math.max(80, Math.ceil(doc.documentElement.scrollHeight)) + 'px';
+    } catch { /* not ours to measure: keep the default height */ }
+  };
+  f.addEventListener('load', () => {
+    fit();
+    try { new ResizeObserver(fit).observe(f.contentDocument.documentElement); } catch {}
+    setTimeout(fit, 400); setTimeout(fit, 1500);   // after web fonts arrive
+  });
+  return f;
+}
+function mountEmbeds(root) {
+  root.querySelectorAll('div.kb-embed[data-src]').forEach(div => {
+    if (div.querySelector('iframe')) return;
+    div.append(frameFor(div.getAttribute('data-src'), div.getAttribute('data-title')));
+  });
+}
+
+const Embed = Node.create({
+  name: 'embed',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return { src: { default: null }, title: { default: '' } };
+  },
+  parseHTML() {
+    return [{ tag: 'div.kb-embed[data-src]', getAttrs: el => ({ src: el.getAttribute('data-src'), title: el.getAttribute('data-title') || '' }) }];
+  },
+  renderHTML({ node }) {
+    return ['div', { class: 'kb-embed', 'data-src': node.attrs.src, 'data-title': node.attrs.title || '' }];
+  },
+  addNodeView() {
+    return ({ node, getPos, editor }) => {
+      let cur = node;
+      const dom = document.createElement('div');
+      dom.className = 'kb-embed';
+      const bar = document.createElement('div');
+      bar.className = 'kb-embedbar'; bar.contentEditable = 'false';
+      const paint = n => {
+        bar.innerHTML = `<b>Web page</b><span>${esc(n.attrs.title || '')}</span><span style="flex:1"></span>`
+          + `<button type="button" data-replace>Replace</button><a href="${esc(n.attrs.src)}" target="_blank" rel="noopener">Open</a>`;
+        dom.querySelector('iframe')?.remove();
+        dom.append(frameFor(n.attrs.src, n.attrs.title));
+      };
+      dom.append(bar);
+      paint(node);
+      bar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+      bar.addEventListener('click', e => {
+        if (!e.target.closest('[data-replace]')) return;
+        editor.storage.embed.pick?.(r => {
+          const p = getPos();
+          if (typeof p === 'number') editor.view.dispatch(editor.view.state.tr.setNodeMarkup(p, undefined, { src: r.url, title: r.title || cur.attrs.title }));
+        });
+      });
+      return { dom, update: n => { if (n.type !== cur.type) return false; const changed = n.attrs.src !== cur.attrs.src; cur = n; if (changed) paint(n); return true; },
+        stopEvent: e => bar.contains(e.target), ignoreMutation: () => true };
+    };
+  },
+  addStorage() { return { pick: null }; },
+});
+
 /* ---------- The / menu ---------- */
 const BLOCKS = [
   { k: 'Heading 2', s: 'h2 title section', run: c => c.setNode('heading', { level: 2 }) },
@@ -212,6 +287,7 @@ const BLOCKS = [
   { k: 'Divider', s: 'hr line rule', run: c => c.setHorizontalRule() },
   { k: 'Picture', s: 'image screenshot photo', pick: 'image/*' },
   { k: 'Attachment', s: 'file upload pdf', pick: '*/*' },
+  { k: 'Web page (keeps its design)', s: 'html embed page', page: true },
 ];
 
 function slashMenu(editor, filePick) {
@@ -221,6 +297,7 @@ function slashMenu(editor, filePick) {
     const r = range; close();
     const chain = editor.chain().focus().deleteRange(r);
     if (b.pick) { chain.run(); filePick(b.pick); return; }
+    if (b.page) { chain.run(); editor.storage.embed.pick?.(); return; }
     b.run(chain).run();
   };
   const paint = () => {
@@ -279,6 +356,7 @@ const ICONS = {
   codeblock: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m8 10-2 2 2 2M16 10l2 2-2 2M13 9l-2 6"/>'),
   callout: I('<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/>'),
   hr: I('<path d="M3 12h18"/>'),
+  page: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2M16 13l2 2-2 2"/>'),
   left: I('<path d="M3 6h18M3 12h12M3 18h16"/>'), center: I('<path d="M3 6h18M6 12h12M4 18h16"/>'), right: I('<path d="M3 6h18M9 12h12M5 18h16"/>'),
   undo: I('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'), redo: I('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>'),
   clear: I('<path d="M4 7V4h16v3M9 20h6M12 4v16M3 3l18 18"/>'),
@@ -298,7 +376,7 @@ function buildToolbar(el, editor, filePick, askLink) {
     <span class="kb-sep"></span>
     ${btn('left', 'Align left', ICONS.left)}${btn('center', 'Centre', ICONS.center)}${btn('right', 'Align right', ICONS.right)}
     <span class="kb-sep"></span>
-    ${btn('link', 'Link (⌘K)', ICONS.link)}${btn('image', 'Picture (or paste one)', ICONS.image)}${btn('file', 'Attach a file', ICONS.file)}${btn('table', 'Table', ICONS.table)}${btn('codeblock', 'Code block', ICONS.codeblock)}${btn('callout', 'Callout box', ICONS.callout)}${btn('hr', 'Divider', ICONS.hr)}
+    ${btn('link', 'Link (⌘K)', ICONS.link)}${btn('image', 'Picture (or paste one)', ICONS.image)}${btn('file', 'Attach a file', ICONS.file)}${btn('page', 'Web page, shown with its own design (.html)', ICONS.page)}${btn('table', 'Table', ICONS.table)}${btn('codeblock', 'Code block', ICONS.codeblock)}${btn('callout', 'Callout box', ICONS.callout)}${btn('hr', 'Divider', ICONS.hr)}
     <span class="kb-sep"></span>
     ${btn('clear', 'Clear formatting', ICONS.clear)}${btn('undo', 'Undo (⌘Z)', ICONS.undo)}${btn('redo', 'Redo (⇧⌘Z)', ICONS.redo)}
     <span class="kb-ctx" data-ctx="table" hidden><span class="kb-sep"></span>
@@ -315,7 +393,7 @@ function buildToolbar(el, editor, filePick, askLink) {
     ul: () => c().toggleBulletList().run(), ol: () => c().toggleOrderedList().run(), task: () => c().toggleTaskList().run(),
     quote: () => c().toggleBlockquote().run(), hr: () => c().setHorizontalRule().run(),
     left: () => c().setTextAlign('left').run(), center: () => c().setTextAlign('center').run(), right: () => c().setTextAlign('right').run(),
-    link: askLink, image: () => filePick('image/*'), file: () => filePick('*/*'),
+    link: askLink, image: () => filePick('image/*'), file: () => filePick('*/*'), page: () => editor.storage.embed.pick?.(),
     table: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     codeblock: () => c().toggleCodeBlock({ language: 'bash' }).run(), callout: () => c().setCallout('info').run(),
     clear: () => c().unsetAllMarks().clearNodes().run(), undo: () => c().undo().run(), redo: () => c().redo().run(),
@@ -355,7 +433,7 @@ function buildToolbar(el, editor, filePick, askLink) {
 }
 
 /* ---------- The editor ---------- */
-function create({ element, toolbar, content = '', upload, ask, onChange, placeholder = 'Write here. Paste or drop pictures, or type / to add a block.' }) {
+function create({ element, toolbar, content = '', upload, uploadPage, ask, onChange, placeholder = 'Write here. Paste or drop pictures, or type / to add a block.' }) {
   let busy = 0;
   const status = () => element.classList.toggle('kb-uploading', busy > 0);
   const insertFiles = async (files, pos) => {
@@ -414,7 +492,7 @@ function create({ element, toolbar, content = '', upload, ask, onChange, placeho
       TaskList, TaskItem.configure({ nested: true }),
       CodeBlockLowlight.configure({ lowlight, defaultLanguage: 'plaintext' }),
       Placeholder.configure({ placeholder }),
-      Figure, Callout, FileChip,
+      Figure, Callout, FileChip, Embed,
     ],
     editorProps: {
       attributes: { class: 'kb-body kb-editing', spellcheck: 'true' },
@@ -440,6 +518,22 @@ function create({ element, toolbar, content = '', upload, ask, onChange, placeho
     onUpdate: () => onChange?.(),
   });
   editor.storage.figure.ask = ask;
+  // Pick an .html file and keep it as a page; done(r) replaces one, otherwise it's inserted.
+  editor.storage.embed.pick = done => {
+    if (!uploadPage) return;
+    const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.html,.htm,text/html' });
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      busy++; status();
+      try {
+        const r = await uploadPage(f);
+        if (done) done(r);
+        else editor.chain().focus().insertContent({ type: 'embed', attrs: { src: r.url, title: r.title || f.name } }).run();
+      } catch (e) { alert(`${f.name}: ${e.message}`); }
+      finally { busy--; status(); }
+    };
+    inp.click();
+  };
   if (toolbar) buildToolbar(toolbar, editor, filePick, askLink);
   const closeSlash = slashMenu(editor, filePick);
   return {
@@ -468,4 +562,4 @@ function highlight(root) {
   });
 }
 
-window.KBEditor = { create, highlight, LANG_NAMES };
+window.KBEditor = { create, highlight, mountEmbeds, LANG_NAMES };

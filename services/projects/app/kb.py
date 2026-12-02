@@ -44,6 +44,7 @@ REVIEW_MONTHS = (0, 1, 3, 6, 12, 24)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 router = APIRouter()
+_EDITOR_V = ""
 _store: Store | None = None
 STATIC: Path | None = None
 
@@ -213,8 +214,13 @@ def _index(d, aid: str) -> None:
     d.execute("DELETE FROM kb_fts WHERE article_id = ?", (aid,))
     r = d.execute("SELECT id, title, body, tags, published FROM kb_articles WHERE id = ?", (aid,)).fetchone()
     if r and r["published"]:
+        text = kbhtml.text_of(r["body"])
+        for fid in re.findall(r"/kb/api/embed/([0-9a-f]{32})", r["body"] or ""):   # pages kept with their design
+            f = d.execute("SELECT data FROM kb_files WHERE id = ? AND type = 'text/html'", (fid,)).fetchone()
+            if f:
+                text += "\n" + kbhtml.text_of(bytes(f["data"]).decode("utf-8", errors="replace"))
         d.execute("INSERT INTO kb_fts (article_id, title, body, tags) VALUES (?, ?, ?, ?)",
-                  (r["id"], r["title"], kbhtml.text_of(r["body"]), " ".join(_tags(r["tags"]))))
+                  (r["id"], r["title"], text, " ".join(_tags(r["tags"]))))
 
 
 def _reindex_if_needed(d) -> None:
@@ -240,7 +246,13 @@ def page(request: Request):
     if not current(request):
         return HTMLResponse(f"<!doctype html><title>Knowledge base</title><p style='font-family:system-ui;padding:40px'>"
                             f"{access.sign_in_message()}</p>", status_code=403)
-    return FileResponse(STATIC / "kb.html", headers={"Cache-Control": "no-store"})
+    # The editor script's address carries its build, so a browser never runs an old editor against new articles.
+    global _EDITOR_V
+    if not _EDITOR_V:
+        import hashlib
+        _EDITOR_V = hashlib.sha256((STATIC / "kb-editor.js").read_bytes()).hexdigest()[:12]
+    html = (STATIC / "kb.html").read_text().replace('src="static/kb-editor.js"', f'src="static/kb-editor.js?v={_EDITOR_V}"')
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/me")
@@ -664,6 +676,45 @@ def _image_type(b: bytes) -> str | None:
     return None
 
 
+@router.post("/api/articles/{aid}/embed")
+async def upload_page(aid: str, request: Request, user: KBUser = Depends(editor)):
+    """A web page kept with its own design, to show in the article (see kbhtml.embed_page)."""
+    _article(aid, user)
+    from urllib.parse import unquote
+    name = unquote(request.headers.get("x-file-name") or "page.html")
+    try:
+        title, html, _ = kbhtml.embed_page(await request.body(), name)
+    except ValueError as e:
+        raise HTTPException(413, str(e))
+    return {**_save_page(aid, html, user), "title": title}
+
+
+def _save_page(aid: str, html: str, user: KBUser) -> dict:
+    fid = uuid.uuid4().hex
+    data = html.encode()
+    with _store.lock, db() as d:
+        d.execute("INSERT INTO kb_files (id, article_id, name, type, size, data, created_by, created_at) VALUES (?, ?, 'page.html', 'text/html', ?, ?, ?, ?)",
+                  (fid, aid, len(data), data, user.email, now()))
+    return {"id": fid, "url": f"/kb/api/embed/{fid}"}
+
+
+EMBED_CSP = ("default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; "
+             "img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+
+
+@router.get("/api/embed/{fid}")
+def get_page(fid: str, user: KBUser = Depends(require)):
+    """A kept page, for the article's frame: no scripts, nothing from other sites but Google Fonts."""
+    with db() as d:
+        r = d.execute("SELECT f.data, f.type, f.article_id, a.published FROM kb_files f LEFT JOIN kb_articles a ON a.id = f.article_id WHERE f.id = ?",
+                      (fid,)).fetchone()
+    if not r or r["type"] != "text/html" or (r["article_id"] and not r["published"] and not user.can_edit):
+        raise HTTPException(404, "Page not found.")
+    return Response(r["data"], media_type="text/html; charset=utf-8", headers={
+        "Content-Security-Policy": EMBED_CSP, "X-Frame-Options": "SAMEORIGIN", "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer", "Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/api/files/{fid}/{name}")
 def get_file(fid: str, name: str, download: bool = False, user: KBUser = Depends(require)):
     with db() as d:
@@ -947,9 +998,10 @@ def linked(request: Request, device: str = "", platform: str = "", department: s
 # ---------- Import ----------
 
 @router.post("/api/import")
-async def import_doc(request: Request, space: str, parent: str = "", user: KBUser = Depends(editor)):
+async def import_doc(request: Request, space: str, parent: str = "", keep: bool = False, user: KBUser = Depends(editor)):
     """A Word document (.docx), a web page (.html) or a Confluence space exported as HTML (.zip), as
-    draft articles in the space (under `parent`). A Confluence export keeps its page tree."""
+    draft articles in the space (under `parent`). A Confluence export keeps its page tree. keep=true keeps
+    a web page with its own design (shown as it is in the article) instead of turning it into article text."""
     _space(space)
     data = await request.body()
     from urllib.parse import unquote
@@ -957,6 +1009,17 @@ async def import_doc(request: Request, space: str, parent: str = "", user: KBUse
     if len(data) > 200 * 1024 * 1024:
         raise HTTPException(413, "That file is too big (200 MB at most).")
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if keep and ext in ("html", "htm"):
+        try:
+            title, html, _ = kbhtml.embed_page(data, name)
+        except ValueError as e:
+            raise HTTPException(413, str(e))
+        aid = _create(user, space, parent or None, title or "Untitled", "")["id"]
+        page = _save_page(aid, html, user)
+        with _store.lock, db() as d:
+            d.execute("UPDATE kb_articles SET draft_body = ? WHERE id = ?",
+                      (kbhtml.clean(f'<div class="kb-embed" data-src="{page["url"]}" data-title="{_esc(title)}"></div>'), aid))
+        return {"articles": [{"id": aid, "title": title}], "skipped": 0}
     try:
         if ext == "docx":
             docs = [dict(zip(("title", "html", "files"), kbhtml.from_docx(data, name)), key="1", parent=None)]
@@ -989,3 +1052,8 @@ async def import_doc(request: Request, space: str, parent: str = "", user: KBUse
             d.execute("UPDATE kb_articles SET draft_body = ? WHERE id = ?", (clean, aid))
         made.append({"id": aid, "title": doc["title"]})
     return {"articles": made, "skipped": max(0, len(docs) - 500)}
+
+
+def _esc(s: str) -> str:
+    import html
+    return html.escape(s or "", quote=True)

@@ -25,7 +25,7 @@ ATTRS = {
     "a": {"href", "data-name", "data-size", "download", "title"},
     "img": {"src", "alt", "data-width"},
     "figure": {"style", "data-width", "data-align"},
-    "div": {"data-kind", "data-type"},
+    "div": {"data-kind", "data-type", "data-src", "data-title", "data-height"},
     "ul": {"data-type"},
     "li": {"data-type", "data-checked"},
     "input": {"type", "checked", "disabled"},
@@ -34,7 +34,7 @@ ATTRS = {
     "td": {"colspan", "rowspan", "colwidth"}, "th": {"colspan", "rowspan", "colwidth"},
     "ol": {"start"}, "col": {"style"},
 }
-CLASSES = re.compile(r"^(kb-img|kb-callout|kb-file|language-[a-z]+|hljs[\w-]*)$")
+CLASSES = re.compile(r"^(kb-img|kb-callout|kb-file|kb-embed|language-[a-z]+|hljs[\w-]*)$")
 STYLE = {"width": re.compile(r"^\d{1,3}(\.\d+)?(%|px)$"), "min-width": re.compile(r"^\d{1,4}px$"),
          "color": re.compile(r"^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$"),
          "background-color": re.compile(r"^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$"),
@@ -55,6 +55,10 @@ def _filter(tag: str, attr: str, value: str):
             if k in STYLE and STYLE[k].match(v):
                 out.append(f"{k}: {v}")
         return "; ".join(out) or None
+    if tag == "div" and attr == "data-src":
+        return value if re.fullmatch(r"/kb/api/embed/[0-9a-f]{32}", value) else None   # a page kept with its design (below)
+    if tag == "div" and attr == "data-height":
+        return value if re.fullmatch(r"\d{2,5}", value) else None
     if tag == "img" and attr == "src":
         return value if value.startswith("/kb/api/files/") else None   # only pictures uploaded here
     if tag == "input" and attr == "type":
@@ -84,7 +88,7 @@ def headings(html: str) -> list[dict]:
 
 def file_ids(html: str) -> set[str]:
     """The uploaded files an article's HTML uses."""
-    return set(re.findall(r"/kb/api/files/([0-9a-f]{32})/", html or ""))
+    return set(re.findall(r"/kb/api/(?:files|embed)/([0-9a-f]{32})", html or ""))
 
 
 # ---------- A small DOM, for imports ----------
@@ -152,7 +156,7 @@ def render(el, out=None) -> str:
     out = [] if out is None else out
     for k in el.kids:
         if isinstance(k, str):
-            out.append(htmllib.escape(k, quote=False))
+            out.append(k if el.tag in ("style", "script") else htmllib.escape(k, quote=False))   # CSS is kept as it is
             continue
         attrs = "".join(f' {a}="{htmllib.escape(v)}"' for a, v in k.attrs.items())
         out.append(f"<{k.tag}{attrs}>")
@@ -451,3 +455,46 @@ def _numbering(d) -> dict:
             if x == aid:
                 out[(nid, lvl)] = fmt
     return out
+
+
+# ---------- Pages kept with their own design ----------
+# A designed page (a flowchart, cards, its own CSS) can't become editable article text without losing
+# its look, so it can be kept whole and shown in the article in a frame. What's kept can't run anything:
+# scripts, frames, forms, plugins, event handlers and javascript: links are taken out here, and the page
+# is served with a policy that blocks scripts and anything from other sites (fonts from Google Fonts aside).
+
+EMBED_DROP = {"script", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "form", "noscript", "portal"}
+EMBED_MAX = 5 * 1024 * 1024
+FONT_CSS = re.compile(r"^https://fonts\.(googleapis|gstatic)\.com(/|$)", re.I)
+
+
+def embed_page(data: bytes, name: str = "") -> tuple[str, str, str]:
+    """(title, the page made safe to show, its text for search)."""
+    if len(data) > EMBED_MAX:
+        raise ValueError("That page is too big to keep as it is (5 MB at most).")
+    root = parse(data.decode("utf-8", errors="replace"))
+
+    def scrub(el):
+        for k in list(el.kids):
+            if not isinstance(k, El):
+                continue
+            font_link = k.tag == "link" and k.attrs.get("rel", "").lower() in ("stylesheet", "preconnect") and FONT_CSS.match(k.attrs.get("href", ""))
+            if k.tag in EMBED_DROP or (k.tag == "meta" and "http-equiv" in k.attrs) or (k.tag == "link" and not font_link):
+                el.kids.remove(k)
+                continue
+            for a in list(k.attrs):
+                v = (k.attrs[a] or "").strip()
+                if a.lower().startswith("on") or a.lower() in ("formaction", "srcdoc", "ping") or \
+                        (a.lower() in ("href", "src", "xlink:href", "action", "poster", "background") and re.match(r"^\s*(javascript|vbscript|data:text)", v, re.I)):
+                    del k.attrs[a]
+            if k.tag == "a" and re.match(r"^https?:", k.attrs.get("href", ""), re.I):
+                k.attrs["target"], k.attrs["rel"] = "_blank", "noopener noreferrer"
+            scrub(k)
+    scrub(root)
+    title_el = root.find(lambda e: e.tag == "title") or root.find(lambda e: e.tag == "h1")
+    title = re.sub(r"\s+", " ", title_el.text()).strip() if title_el else ""
+    body = root.find(lambda e: e.tag == "body") or root
+    style_free = El("#x")
+    style_free.kids = [k for k in body.kids]
+    text = text_of(render(style_free))
+    return (title or name.rsplit(".", 1)[0])[:200], "<!doctype html>\n" + render(root), text
