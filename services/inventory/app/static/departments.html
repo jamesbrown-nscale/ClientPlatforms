@@ -72,8 +72,8 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let ALL = [], OPEN = new Set();   // open departments (and "dep\u0001division" for divisions that are shut: see SHUT)
-const SHUT = new Set();
+let ALL = [], OPEN = new Set();   // open departments; everything starts collapsed
+const OPENDIV = new Set();         // open divisions, as "dep\u0001division" (a search opens the ones that match)
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 
 async function api(path) {
@@ -130,7 +130,7 @@ function draw() {
       for (const v of divNames) {
         const list = divs.get(v).sort((a, b) => a.name.localeCompare(b.name));
         const key = d + '\u0001' + v;
-        const vOpen = !SHUT.has(key);
+        const vOpen = OPENDIV.has(key) || (words.length > 0 && !depHit);
         html += `<div class="div"><button type="button" data-div="${esc(key)}" aria-expanded="${vOpen}"><span class="chev">▾</span> ${esc(v || 'No division')} <span class="muted">${list.length}</span></button>`;
         if (vOpen) html += `<ul class="people">${list.map(u => `<li tabindex="0" data-email="${esc(u.email)}">
             <span style="min-width:0"><b class="cut">${esc(u.name)}</b><span class="cut muted">${esc(u.title || u.email)}</span></span>
@@ -150,13 +150,13 @@ $('list').addEventListener('click', e => {
   const dep = e.target.closest('[data-dep]');
   if (dep) { const d = dep.dataset.dep; OPEN.has(d) ? OPEN.delete(d) : OPEN.add(d); draw(); return; }
   const div = e.target.closest('[data-div]');
-  if (div) { const k = div.dataset.div; SHUT.has(k) ? SHUT.delete(k) : SHUT.add(k); draw(); return; }
+  if (div) { const k = div.dataset.div; OPENDIV.has(k) ? OPENDIV.delete(k) : OPENDIV.add(k); draw(); return; }
   const li = e.target.closest('li[data-email]');
   if (li) location.href = '/users/#' + encodeURIComponent(li.dataset.email);
 });
 $('list').addEventListener('keydown', e => { const li = e.target.closest('li[data-email]'); if (li && e.key === 'Enter') location.href = '/users/#' + encodeURIComponent(li.dataset.email); });
-$('expandAll').onclick = () => { ALL.forEach(u => OPEN.add(u.department || '')); SHUT.clear(); draw(); };
-$('collapseAll').onclick = () => { OPEN.clear(); SHUT.clear(); draw(); };
+$('expandAll').onclick = () => { ALL.forEach(u => { OPEN.add(u.department || ''); OPENDIV.add((u.department || '') + '\u0001' + (u.division || '')); }); draw(); };
+$('collapseAll').onclick = () => { OPEN.clear(); OPENDIV.clear(); draw(); };
 $('q').addEventListener('input', draw);
 
 async function load() {
