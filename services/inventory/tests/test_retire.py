@@ -123,8 +123,8 @@ def fake(monkeypatch, tmp_path):
                                  "serial": "F2LXX", "user_email": AMY}])
     st.save_users([{"email": AMY, "name": "Amy Chen", "primary_device": "intune:w1"}], "test")
     st.save_connection("okta", {"url": "https://nscale.okta.com", "group_id": "g1", "group_name": "Intune-Licence-E5"}, "okta-token", True, "t")
-    st.save_connection("intune_retire", {"tenant_id": "nscale.onmicrosoft.com", "client_id": "app"}, "ms", True, "t")
-    st.save_connection("jamf_retire", {"url": "https://nscale.jamfcloud.com", "client_id": "jc"}, "js", True, "t")
+    st.save_connection("intune", {"tenant_id": "nscale.onmicrosoft.com", "client_id": "app"}, "ms", True, "t")   # Devices' own
+    st.save_connection("jamf", {"url": "https://nscale.jamfcloud.com", "client_id": "jc"}, "js", True, "t")
     st.save_connection("crowdstrike", {"cloud": "eu-1", "client_id": "cs"}, "css", True, "t")
     st.save_connection("pmp", {"dc": "eu", "client_id": "1000.X"}, json.dumps({"client_secret": "zs", "refresh_token": "zr"}), True, "t")
     with TestClient(main.app) as client:
@@ -295,7 +295,10 @@ def test_an_account_switched_back_on_stops_it(fake, monkeypatch):
 def test_connections(fake):
     c = fake.client
     items = c.get("/retire/api/connections", headers=RA).json()["items"]
-    assert {i["kind"]: i["connected"] for i in items} == {k: True for k in ("okta", "crowdstrike", "pmp", "jamf_retire", "intune_retire")}
+    assert {i["kind"]: i["connected"] for i in items} == {k: True for k in ("okta", "crowdstrike", "pmp")}
+    # Jamf and Intune are Devices' connections: Device retirement uses them, and can't change them.
+    assert c.put("/retire/api/connections/jamf", headers=RA, json={"url": "x", "clientId": "y"}).status_code == 404
+    assert c.get("/retire/api/me", headers=RV).json()["connections"] == {"okta": True, "crowdstrike": True, "pmp": True, "intune": True, "jamf": True}
     assert not any("okta-token" in json.dumps(i) for i in items)
     r = c.put("/retire/api/connections/okta", headers=RA, json={"url": "nscale.okta.com", "groupId": "g1", "groupName": "Intune-Licence-E5"})
     assert r.status_code == 200

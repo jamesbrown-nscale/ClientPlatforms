@@ -9,11 +9,13 @@ Each connection is kept with the others (store.connections; Settings → Connect
     pmp             Patch Manager Plus Cloud: a Zoho OAuth self client (client ID, secret and a refresh token
                     with PatchManagerPlusCloud.Common.READ and PatchManagerPlusCloud.SOM.UPDATE), and its data
                     centre. Removes the computer.
-    jamf_retire     Jamf Pro: an API client of its own, not the read-only one Devices syncs with, whose role can
-                    send remote wipe commands, read computer and mobile device history, and delete computers and
-                    mobile devices. Erases, then deletes.
-    intune_retire   Intune: an Entra app of its own with DeviceManagementManagedDevices.ReadWrite.All and
-                    DeviceManagementManagedDevices.PrivilegedOperations.All (admin consent). Wipes, then deletes.
+
+Jamf and Intune are the connections Devices syncs with (connectors.py; Settings → Connections → Device sources),
+given the extra rights to wipe and delete:
+    jamf            the API role also needs Send Computer Remote Wipe Command, Send Mobile Device Remote Wipe
+                    Command, Delete Computers and Delete Mobile Devices. Erases, then deletes.
+    intune          the Entra app needs DeviceManagementManagedDevices.ReadWrite.All (in place of .Read.All) and
+                    DeviceManagementManagedDevices.PrivilegedOperations.All, with admin consent. Wipes, then deletes.
 
 Every call answers with what happened, or raises SyncError with a message for the page. A device that's
 already gone from a platform is "gone", which the run counts as done.
@@ -23,10 +25,10 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from .connectors import GRAPH, SyncError, _call, _fail, _json, _s, intune_token, jamf_token, jamf_url, tenant_id
+from .connectors import GRAPH, SyncError, _call, _fail, _json, _s, intune_token, jamf_token, jamf_url
 
-KINDS = {"okta": "Okta", "crowdstrike": "CrowdStrike", "pmp": "Patch Manager Plus", "jamf_retire": "Jamf Pro (retirement)",
-         "intune_retire": "Intune (retirement)"}
+KINDS = {"okta": "Okta", "crowdstrike": "CrowdStrike", "pmp": "Patch Manager Plus"}   # Device retirement's own
+MDM = {"intune": "Intune", "jamf": "Jamf Pro"}   # shared with Devices (Settings → Connections → Device sources)
 
 CS_CLOUDS = {"us-1": "https://api.crowdstrike.com", "us-2": "https://api.us-2.crowdstrike.com",
              "eu-1": "https://api.eu-1.crowdstrike.com", "us-gov-1": "https://api.laggar.gcw.crowdstrike.com"}
@@ -279,7 +281,7 @@ def intune_wipe(client, settings: dict, secret: str, managed_id: str) -> str:
     tok = intune_token(client, settings, secret)
     r = _graph(client, tok, "POST", f"{quote(managed_id)}/wipe", json={"keepEnrollmentData": False, "keepUserData": False})
     if r.status_code == 403:
-        raise SyncError("Microsoft Graph turned down the wipe (403). The retirement app needs "
+        raise SyncError("Microsoft Graph turned down the wipe (403). The Intune app (Settings → Connections → Device sources) needs "
                         "DeviceManagementManagedDevices.PrivilegedOperations.All, with admin consent.")
     return "sent" if _ok(r, "Microsoft Graph", "the wipe") else "gone"
 
@@ -305,13 +307,6 @@ def intune_delete(client, settings: dict, secret: str, managed_id: str) -> str:
     r = _graph(client, tok, "DELETE", quote(managed_id))
     return "done" if _ok(r, "Microsoft Graph", "deleting the device") else "gone"
 
-
-def intune_check(client, settings: dict, secret: str) -> str:
-    tok = intune_token(client, settings, secret)
-    r = _call(client, "Microsoft Graph", "GET", f"{GRAPH}/v1.0/deviceManagement/managedDevices", params={"$top": 1, "$select": "id"},
-              headers={"Authorization": f"Bearer {tok}", "Accept": "application/json"})
-    _fail(r, "Microsoft Graph", "reading devices")
-    return "Signed in, and devices can be read."
 
 
 # ---------- Jamf Pro: erase, then delete ----------
@@ -360,8 +355,8 @@ def jamf_erase(client, settings: dict, secret: str, jid: str, pin: str) -> str:
     else:
         r = _jamf(client, base, tok, "POST", f"/api/v2/mobile-devices/{num}/erase", json={"clearActivationLock": True})
     if r.status_code == 403:
-        raise SyncError("Jamf turned down the erase (403). The retirement API role needs \"Send Computer Remote Wipe Command\" "
-                        "and \"Send Mobile Device Remote Wipe Command\".")
+        raise SyncError("Jamf turned down the erase (403). The Jamf API role (Settings → Connections → Device sources) needs "
+                        "\"Send Computer Remote Wipe Command\" and \"Send Mobile Device Remote Wipe Command\".")
     return "sent" if _ok(r, "Jamf", "the erase") else "gone"
 
 
@@ -372,12 +367,6 @@ def jamf_delete(client, settings: dict, secret: str, jid: str) -> str:
     r = _jamf(client, base, tok, "DELETE", path)
     return "done" if _ok(r, "Jamf", "deleting the device") else "gone"
 
-
-def jamf_check(client, settings: dict, secret: str) -> str:
-    base, tok = jamf_url(settings.get("url", "")), jamf_token(client, settings, secret)
-    r = _jamf(client, base, tok, "GET", "/api/v1/computers-inventory", params={"page": 0, "page-size": 1, "section": "GENERAL"})
-    _fail(r, "Jamf", "reading computers")
-    return "Signed in, and computers can be read."
 
 
 def settings_for(kind: str, body: dict) -> dict:
@@ -391,8 +380,4 @@ def settings_for(kind: str, body: dict) -> dict:
     if kind == "pmp":
         pmp_dc({"dc": body.get("dc", "")})
         return {"dc": body["dc"], "client_id": cid}
-    if kind == "jamf_retire":
-        return {"url": jamf_url(body.get("url", "")), "client_id": cid}
-    if kind == "intune_retire":
-        return {"tenant_id": tenant_id(body.get("tenantId", "")), "client_id": cid}
     raise ValueError("No such connection.")

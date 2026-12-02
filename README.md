@@ -28,7 +28,7 @@ The Client Platforms team's tools, behind one sign-in, as a Docker stack on a sm
  Windows / Mac apps ── device keys ── /notifications/api/v1/checkin ────────────────┼─► /notifications/ notifications
                                       /elevation/api/elevations/ingest ─────────────┼─► /elevation/     elevation
                                       /restart/api/reports ─────────────────────────┴─► /restart/       restart
- Jamf Pro, Intune (Microsoft Graph) ◄── read only, every hour ── /devices/, /users/   inventory
+ Jamf Pro, Intune (Microsoft Graph) ◄── read every hour; wiped and deleted by /retire/ ── /devices/, /users/   inventory
                                                                        one SQLite volume per service
 ```
 
@@ -195,17 +195,17 @@ Under **Device Management**. Pick a leaver (from Users - FTE or Users - CT), tic
 | **Orion** | Orion has no public API: a person removes it in Orion and presses **Mark done**. Computers only. |
 | **Okta group** | Last, once every device is wiped and deleted (so Intune can still reach them): the person is taken out of the group set under Settings → Connections → Okta (the Intune licence group). |
 
-A device already gone from a platform counts as done. A step that fails stops that device's later steps until someone presses **Retry** or **Skip** (with a reason). A platform that isn't connected is skipped and says so (Okta, and Intune or Jamf for their devices, must be connected to start). **Dry run** does every lookup and changes nothing. When it's done, their primary device is cleared on Users. **History** lists every run; **Download log** gives every step and the activity as a CSV.
+A device already gone from a platform counts as done. A step that fails stops that device's later steps until someone presses **Retry** or **Skip** (with a reason). A platform that isn't connected is skipped and says so (Okta, and Jamf or Intune for their devices, must be connected to start). **Dry run** does every lookup and changes nothing. When it's done, their primary device is cleared on Users. **History** lists every run; **Download log** gives every step and the activity as a CSV.
 
 **Jira.** If a ticket was given, the run posts to it through the portal's Jira connection (Settings → Connections → Integrations): when it starts, as each device finishes, whenever something needs a person (a failed step, Orion waiting, a wipe not confirmed after 24 hours, a stop), and a summary with the full log attached. A Jira problem never stops the run; it shows in the activity. The portal serves this on `/internal/jira/*`, inside the stack only (Caddy never routes `/internal/*`), to requests carrying a token signed with `AUTH_SECRET` for `internal:jira`.
 
-**Settings → Connections** (Device retirement admins), each checked as it's saved, secrets encrypted with a key made from `AUTH_SECRET`:
+It wipes and deletes through the **Jamf and Intune connections Devices syncs with** (Settings → Connections → Device sources), so those need more than read access: the Jamf API role also needs **Send Computer Remote Wipe Command**, **Send Mobile Device Remote Wipe Command**, **Delete Computers** and **Delete Mobile Devices**; the Intune app needs **DeviceManagementManagedDevices.ReadWrite.All** (in place of .Read.All) and **DeviceManagementManagedDevices.PrivilegedOperations.All**, with admin consent. Without them the sync carries on as before, and a retirement's wipe or delete step fails with what's missing.
+
+Its own **Settings → Connections** (Device retirement admins), each checked as it's saved, secrets encrypted with a key made from `AUTH_SECRET`:
 
 | Connection | What it needs |
 |---|---|
 | Okta | The org address and an API token from an admin who can read users, manage devices and manage the group's members; then the group to take leavers out of (one people are added to directly, not by a group rule). |
-| Intune (retirement) | An Entra app of its own with `DeviceManagementManagedDevices.ReadWrite.All` and `DeviceManagementManagedDevices.PrivilegedOperations.All` (admin consent). Devices keeps its read-only app. |
-| Jamf Pro (retirement) | An API client of its own whose role can send computer and mobile device remote wipe commands, read computers and mobile devices (their command history), and delete them. |
 | CrowdStrike Falcon | An API client with Hosts: Read and Write, and its cloud (US-1, US-2, EU-1, US-GOV-1). |
 | Patch Manager Plus Cloud | A Zoho self client: client ID, secret and a refresh token with `PatchManagerPlusCloud.Common.READ` and `PatchManagerPlusCloud.SOM.UPDATE`, and the data centre. |
 

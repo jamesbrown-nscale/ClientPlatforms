@@ -138,7 +138,7 @@
       $('view').innerHTML = '<div class="card empty"><b>You can see past runs but not start one.</b>Ask for edit access to Device retirement.</div>';
       return;
     }
-    const missing = [!ME.connections.okta && 'Okta', !ME.connections.intune_retire && 'Intune (retirement)', !ME.connections.jamf_retire && 'Jamf Pro (retirement)']
+    const missing = [!ME.connections.okta && 'Okta', !ME.connections.intune && 'Intune', !ME.connections.jamf && 'Jamf Pro']
       .filter(Boolean);
     $('view').innerHTML = `
       ${missing.length ? `<div class="notice info">Not connected yet: ${esc(missing.join(', '))}. ${ME.admin ? 'Set them up under <a href="/settings#connections">Settings → Connections</a>.' : 'Ask a Device retirement admin to connect them.'}</div>` : ''}

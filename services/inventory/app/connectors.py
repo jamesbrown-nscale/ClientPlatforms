@@ -1,4 +1,5 @@
-"""Reading devices from Jamf Pro and Microsoft Intune, read only.
+"""Reading devices from Jamf Pro and Microsoft Intune. (Device retirement wipes and deletes through the same
+connections: retire_platforms.py, with the extra rights it lists.)
 
 Jamf Pro: an API client (Settings → System → API roles and clients) with an API role that has
 "Read Computers" (and "Read Mobile Devices", for iPhones and iPads). We sign in with its client ID

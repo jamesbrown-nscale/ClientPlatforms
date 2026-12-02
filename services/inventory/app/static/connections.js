@@ -20,18 +20,21 @@
       fields: [['url', 'Jamf Pro address', 'https://yourcompany.jamfcloud.com', 'text'], ['clientId', 'Client ID', '', 'text']],
       help: `<ol>
         <li>In Jamf Pro, go to <b>Settings → System → API roles and clients</b>.</li>
-        <li>Under <b>API Roles</b>, make a role (e.g. "Client Platforms read only") with <b>Read Computers</b> and <b>Read Mobile Devices</b>.</li>
+        <li>Under <b>API Roles</b>, make a role (e.g. "Client Platforms") with <b>Read Computers</b> and <b>Read Mobile Devices</b>.
+          For Device retirement, also <b>Send Computer Remote Wipe Command</b>, <b>Send Mobile Device Remote Wipe Command</b>,
+          <b>Delete Computers</b> and <b>Delete Mobile Devices</b>.</li>
         <li>Under <b>API Clients</b>, make a client with that role, turn it on, then <b>Generate client secret</b>.</li>
-        <li>Paste the client ID and secret here. Nothing is ever changed in Jamf: it's only read.</li></ol>`,
+        <li>Paste the client ID and secret here. Devices only reads; only Device retirement erases and deletes, and only devices someone picked and confirmed.</li></ol>`,
     },
     intune: {
       title: 'Microsoft Intune', reads: 'Windows PCs, Macs and phones managed by Intune',
       fields: [['tenantId', 'Directory (tenant) ID', '00000000-0000-0000-0000-000000000000', 'text'], ['clientId', 'Application (client) ID', '', 'text']],
       help: `<ol>
         <li>In the <b>Microsoft Entra admin centre</b>, go to <b>App registrations → New registration</b> (e.g. "Client Platforms").</li>
-        <li>Under <b>API permissions</b>, add <b>Microsoft Graph → Application permissions → DeviceManagementManagedDevices.Read.All</b>, then <b>Grant admin consent</b>.</li>
+        <li>Under <b>API permissions</b>, add <b>Microsoft Graph → Application permissions → DeviceManagementManagedDevices.Read.All</b>
+          (for Device retirement, <b>DeviceManagementManagedDevices.ReadWrite.All</b> instead, and <b>DeviceManagementManagedDevices.PrivilegedOperations.All</b>), then <b>Grant admin consent</b>.</li>
         <li>Under <b>Certificates &amp; secrets</b>, make a <b>New client secret</b> and copy its <b>Value</b>.</li>
-        <li>Paste the tenant ID and application ID (from the app's Overview page) and the secret here. Devices are only read.</li></ol>`,
+        <li>Paste the tenant ID and application ID (from the app's Overview page) and the secret here. Devices only reads; only Device retirement wipes and deletes.</li></ol>`,
     },
   };
   const css = `
@@ -120,7 +123,7 @@
   }
 
   function draw() {
-    ROOT.innerHTML = `<div class="cx"><h3 class="cxh">Device sources</h3><p class="intro">Devices reads every device from these, read only. A user's primary device is picked from them on the Users page.</p>${ITEMS.map(card).join('')}</div>`;
+    ROOT.innerHTML = `<div class="cx"><h3 class="cxh">Device sources</h3><p class="intro">Devices reads every device from these. A user's primary device is picked from them on the Users page. Device retirement wipes and deletes through them too.</p>${ITEMS.map(card).join('')}</div>`;
     ROOT.querySelectorAll('section[data-kind]').forEach(sec => {
       const kind = sec.dataset.kind;
       const form = sec.querySelector('form');

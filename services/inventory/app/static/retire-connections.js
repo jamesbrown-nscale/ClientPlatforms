@@ -21,23 +21,6 @@
         <li>Once it's connected, pick the group leavers are taken out of (the Intune licence group). It must be one people are
         added to directly: Okta won't remove someone a group rule put there.</li></ol>`,
     },
-    intune_retire: {
-      title: 'Intune (retirement)', does: 'Wipes Windows PCs, Macs and phones in Intune, then deletes them',
-      fields: [['tenantId', 'Directory (tenant) ID', '00000000-0000-0000-0000-000000000000', 'text'], ['clientId', 'Application (client) ID', '', 'text']],
-      secret: SECRET,
-      help: `<ol><li>Make an app registration of its own (e.g. "Client Platforms retirement"), not the read-only one Devices syncs with.</li>
-        <li>Give it the Microsoft Graph <b>application</b> permissions <b>DeviceManagementManagedDevices.ReadWrite.All</b> and
-        <b>DeviceManagementManagedDevices.PrivilegedOperations.All</b>, then <b>Grant admin consent</b>.</li>
-        <li>Make a client secret and paste the IDs and the secret here.</li></ol>`,
-    },
-    jamf_retire: {
-      title: 'Jamf Pro (retirement)', does: 'Erases Macs, iPhones and iPads in Jamf, then deletes them',
-      fields: [['url', 'Jamf Pro address', 'https://yourcompany.jamfcloud.com', 'text'], ['clientId', 'Client ID', '', 'text']], secret: SECRET,
-      help: `<ol><li>In Jamf Pro, <b>Settings → System → API roles and clients</b>: make a role (e.g. "Client Platforms retirement") with
-        <b>Send Computer Remote Wipe Command</b>, <b>Send Mobile Device Remote Wipe Command</b>, <b>Read Computers</b>, <b>Read Mobile Devices</b>,
-        <b>Delete Computers</b> and <b>Delete Mobile Devices</b>.</li>
-        <li>Make an API client with that role (not the one Devices syncs with), turn it on, generate a secret, and paste them here.</li></ol>`,
-    },
     crowdstrike: {
       title: 'CrowdStrike Falcon', does: 'Hides the host',
       fields: [['cloud', 'Cloud', '', 'select', [['', 'Pick one'], ['us-1', 'US-1'], ['us-2', 'US-2'], ['eu-1', 'EU-1'], ['us-gov-1', 'US-GOV-1']]],
@@ -156,7 +139,8 @@
 
   function draw() {
     ROOT.innerHTML = `<div class="rx"><h3 class="cxh">Device retirement</h3><p class="intro">What Device retirement signs in to, to wipe a leaver's
-      devices and take them off each platform. Orion has no public API: each run asks a person to remove the device there.</p>${ITEMS.map(card).join('')}</div>`;
+      devices and take them off each platform. It wipes and deletes through the Jamf and Intune connections under Device sources.
+      Orion has no public API: each run asks a person to remove the device there.</p>${ITEMS.map(card).join('')}</div>`;
     ROOT.querySelectorAll('section[data-kind]').forEach(sec => {
       const kind = sec.dataset.kind, c = ITEMS.find(x => x.kind === kind);
       sec.querySelector('form').onsubmit = e => { e.preventDefault(); save(kind, body(sec, c)); };
@@ -170,7 +154,7 @@
       });
       sec.querySelector('[data-act=remove]')?.addEventListener('click', async () => {
         const ok = await (window.cp?.confirm ? cp.confirm({ title: `Disconnect ${INFO[kind].title}?`, danger: true, confirm: 'Disconnect',
-          message: 'Its saved details and secret are deleted. Runs skip this platform (or, for Okta, Intune and Jamf, can\'t start) until it\'s connected again.' })
+          message: 'Its saved details and secret are deleted. Runs skip this platform (or, for Okta, can\'t start) until it\'s connected again.' })
           : Promise.resolve(confirm('Disconnect?')));
         if (!ok) return;
         try { ITEMS = (await api(`${API}/${kind}`, { method: 'DELETE' })).items; NOTE[kind] = { ok: true, text: 'Disconnected.' }; }

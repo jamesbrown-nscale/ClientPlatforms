@@ -495,14 +495,14 @@ class Engine:
 
     def _mdm(self, dev) -> tuple[str, str, dict | None, str]:
         plat = platform_of(dev["device_id"])
-        kind = "intune_retire" if plat == "Intune" else "jamf_retire"
+        kind = "intune" if plat == "Intune" else "jamf"   # the connections Devices syncs with
         c, secret = self.conn(kind)
         return plat, kind, c, secret
 
     def step_wipe(self, run, dev, st, cache):
         plat, kind, c, secret = self._mdm(dev)
         if not c:
-            raise SyncError(f"{P.KINDS[kind]} isn't connected (Settings → Connections), so the device can't be wiped. "
+            raise SyncError(f"{P.MDM[kind]} isn't connected (Settings → Connections), so the device can't be wiped. "
                             "Connect it and retry, or skip to delete it without wiping.")
         native = dev["device_id"].split(":", 1)[1]
         if run["dry"]:
@@ -529,7 +529,7 @@ class Engine:
         status, detail = "waiting_device", st["detail"]
         try:
             if not c:
-                raise SyncError(f"{P.KINDS[kind]} isn't connected any more.")
+                raise SyncError(f"{P.MDM[kind]} isn't connected any more.")
             native = dev["device_id"].split(":", 1)[1]
             with self.make_client() as client:
                 if plat == "Intune":
@@ -568,7 +568,7 @@ class Engine:
     def step_mdm_delete(self, run, dev, st, cache):
         plat, kind, c, secret = self._mdm(dev)
         if not c:
-            raise SyncError(f"{P.KINDS[kind]} isn't connected (Settings → Connections).")
+            raise SyncError(f"{P.MDM[kind]} isn't connected (Settings → Connections).")
         if run["dry"]:
             return "done", f"Would delete it from {plat}", None
         native = dev["device_id"].split(":", 1)[1]
@@ -747,8 +747,7 @@ class ConnIn(BaseModel):
 
 
 CHECKS = {"okta": lambda cl, s, sec: P.okta_check(cl, s, sec), "crowdstrike": P.cs_check,
-          "pmp": lambda cl, s, sec: P.pmp_check(cl, s, json.loads(sec or "{}")),
-          "jamf_retire": P.jamf_check, "intune_retire": P.intune_check}
+          "pmp": lambda cl, s, sec: P.pmp_check(cl, s, json.loads(sec or "{}"))}
 
 
 def make_app(engine: Engine, static_dir, static_app, http_error, value_error, page) -> FastAPI:
@@ -768,7 +767,7 @@ def make_app(engine: Engine, static_dir, static_app, http_error, value_error, pa
         st = engine.get_store()
         okta = (st.connection("okta") or {}).get("settings") or {}
         return {"email": user.email, "name": user.name, "level": user.level, "canEdit": user.can_edit, "admin": user.level == "admin",
-                "connections": {k: bool(st.connection(k)) for k in P.KINDS}, "group": okta.get("group_name", "")}
+                "connections": {k: bool(st.connection(k)) for k in [*P.KINDS, *P.MDM]}, "group": okta.get("group_name", "")}
 
     # ----- picking someone and their devices -----
 
@@ -867,9 +866,9 @@ def make_app(engine: Engine, static_dir, static_app, http_error, value_error, pa
         st = engine.get_store()
         if not st.connection("okta"):
             raise HTTPException(422, "Connect Okta first (Settings → Connections): the account is checked before anything is changed.")
-        for plat, kind in (("Intune", "intune_retire"), ("Jamf", "jamf_retire")):
+        for plat, kind in (("Intune", "intune"), ("Jamf", "jamf")):
             if any(mine[i]["platform"] == plat for i in ids) and not st.connection(kind) and not body.dryRun:
-                raise HTTPException(422, f"Connect {P.KINDS[kind]} first (Settings → Connections): it wipes and deletes {plat} devices.")
+                raise HTTPException(422, f"Connect {P.MDM[kind]} first (Settings → Connections → Device sources): it wipes and deletes {plat} devices.")
         key = body.jiraKey.strip().upper()
         if key and not JIRA_KEY.match(key):
             raise HTTPException(422, "A Jira ticket key looks like ITSD-4821.")
