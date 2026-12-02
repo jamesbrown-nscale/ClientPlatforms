@@ -22,6 +22,7 @@ LIST: ContextVar[str] = ContextVar("users_list", default=USERS)
 ORG = "org"                  # Org chart: its own access, read only
 DEPARTMENTS = "departments"  # Departments: its own access, read only
 ALL_USERS = "all-users"      # All Users: Users - FTE and Users - CT together, its own access, read only
+RETIRE = "retire"            # Device retirement: view sees runs, edit runs them, admin also its connections
 RANK = {"view": 1, "edit": 2, "admin": 3}
 
 
@@ -54,7 +55,8 @@ def _require(request: Request, tool: str, need: str = "view") -> User:
     if request.method not in ("GET", "HEAD") and request.headers.get("x-requested-with") != "nscale-admin":
         raise HTTPException(403, "Missing request header.")   # only our own pages send it (no CORS)
     if RANK.get(user.level, 0) < RANK[need]:
-        raise HTTPException(403, "Only Devices admins can change the connections." if need == "admin"
+        admins = "Device retirement" if tool == RETIRE else "Devices"
+        raise HTTPException(403, f"Only {admins} admins can change the connections." if need == "admin"
                             else "You can view this but not change it. Ask for edit access.")
     return user
 
@@ -93,3 +95,15 @@ def all_users_viewer(request: Request) -> User:
 
 def all_users_editor(request: Request) -> User:
     return _require(request, ALL_USERS, "edit")
+
+
+def retire_viewer(request: Request) -> User:
+    return _require(request, RETIRE)
+
+
+def retire_editor(request: Request) -> User:
+    return _require(request, RETIRE, "edit")
+
+
+def retire_admin(request: Request) -> User:
+    return _require(request, RETIRE, "admin")

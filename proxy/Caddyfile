@@ -3,7 +3,7 @@
 #   /notifications/*  IT Notifications      /elevation/*  admin elevation log
 #   /packaging/*      App Packaging        /restart/*        Restart Reminder      /projects/*   Projects      /tasks/*   Tasks      /team/*   Team
 #   /inbox/*          your notifications   /changes/*   Change management   /kb/*   Knowledge base
-#   /devices/*        Devices (Jamf, Intune) /all-users/*   All Users   /users/*   Users - FTE   /users-ct/*   Users - CT   /org/*   Org chart   /departments/*   Departments
+#   /devices/*        Devices (Jamf, Intune) /retire/*   Device retirement   /all-users/*   All Users   /users/*   Users - FTE   /users-ct/*   Users - CT   /org/*   Org chart   /departments/*   Departments
 #   everything else: the portal (home, sign-in, settings)
 #
 # Before a request reaches a tool, Caddy asks the portal (/auth/check) whether the person is signed
@@ -66,6 +66,11 @@
 	}
 	handle /restart/api/policy {
 		import to restart
+	}
+
+	# Only the services talk to each other on /internal/* (inside the stack): never from outside.
+	handle /internal/* {
+		respond 404
 	}
 
 	# People: signed in, and allowed that tool.
@@ -135,6 +140,12 @@
 	# of the devices). Settings → Connections reads and saves /devices/api/connections.
 	@devices path /devices /devices/*
 	handle @devices {
+		import signed_in
+		import to inventory
+	}
+	# Device retirement: in the inventory service too (it retires the devices and people kept there).
+	@retire path /retire /retire/*
+	handle @retire {
 		import signed_in
 		import to inventory
 	}

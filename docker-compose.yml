@@ -13,7 +13,7 @@
 #   packaging      App Packaging: installers into .intunewin packages   /packaging/
 #   projects       Projects, Tasks, Team, Change management and everyone's notifications:
 #                  /projects/, /tasks/, /team/, /changes/, /inbox/, /kb/
-#   inventory      All Users, Users - FTE, Users - CT, Org chart, Departments and Devices (Jamf, Intune)   /all-users/, /users/, /users-ct/, /org/, /departments/, /devices/
+#   inventory      All Users, Users - FTE, Users - CT, Org chart, Departments, Devices (Jamf, Intune) and Device retirement   /all-users/, /users/, /users-ct/, /org/, /departments/, /devices/, /retire/
 #
 # Data is kept in one Docker volume per service (SQLite). On the VM, the disk's snapshots back them up.
 name: client-platforms
@@ -121,6 +121,7 @@ services:
     environment:
       <<: *auth
       SYNC_MINUTES: ${SYNC_MINUTES:-60}   # how often Devices are read again from Jamf and Intune
+      PORTAL_INTERNAL_URL: http://portal:8080   # Device retirement posts to Jira through the portal's connection
     volumes:
       - inventory-data:/data
 

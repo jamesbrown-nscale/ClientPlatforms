@@ -4,3 +4,4 @@ VM) can take longer than two minutes to reach the last test."""
 import os
 
 os.environ.setdefault("CP_TOKEN_SECONDS", "86400")
+os.environ.setdefault("RETIRE_WORKER", "0")   # tests run Device retirement passes themselves (engine.tick)

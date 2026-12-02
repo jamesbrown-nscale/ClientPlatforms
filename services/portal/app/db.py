@@ -34,6 +34,8 @@ TOOLS = [   # every tool on the site; the id is its path (/notifications/ etc.) 
      "about": "Raise, review and approve changes to devices and services, through the right flow for each change type."},
     {"id": "restart", "group": "Device Management", "name": "Restart reminder", "icon": "restart", "url": "/restart/",
      "about": "Which Windows devices have gone too long without a restart, who put it off, and when they restarted."},
+    {"id": "retire", "group": "Device Management", "name": "Device retirement", "icon": "retire", "url": "/retire/",
+     "about": "Wipe a leaver's devices and take them off Okta, Intune or Jamf, CrowdStrike, Patch Manager Plus and Orion, once their Okta account is off."},
     {"id": "packaging", "group": "Device Management", "name": "App Packaging", "icon": "package", "url": "/packaging/",
      "about": "Upload an installer, script or folder: it's packaged for Intune as an .intunewin, with its install and uninstall commands."},
     {"id": "projects", "group": "Project Management", "name": "Projects", "icon": "projects", "url": "/projects/",

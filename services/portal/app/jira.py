@@ -16,6 +16,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 TIMEOUT = 20
 KEY = re.compile(r"^[A-Z][A-Z0-9_]{0,19}$")
+ISSUE = re.compile(r"^[A-Z][A-Z0-9_]{0,19}-[1-9][0-9]{0,9}$")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -99,3 +100,57 @@ def check(client: httpx.Client, url: str, email: str, token: str, key: str = "")
         except ValueError:
             note += f" Project {key}."
     return note
+
+
+# ---------- For the other services (the portal's /internal/jira/*): one ticket ----------
+
+def _send(client: httpx.Client, method: str, url: str, what: str, **kw) -> httpx.Response:
+    try:
+        return client.request(method, url, timeout=TIMEOUT, **kw)
+    except httpx.HTTPError as e:
+        raise JiraError(f"Couldn't reach Jira ({type(e).__name__}) for {what}.")
+
+
+def _why(r: httpx.Response) -> str:
+    try:
+        j = r.json()
+        msgs = (j.get("errorMessages") or []) + list((j.get("errors") or {}).values())
+        return "; ".join(str(m) for m in msgs)[:300]
+    except (ValueError, AttributeError):
+        return ""
+
+
+def issue(client: httpx.Client, url: str, email: str, token: str, key: str) -> dict:
+    """{key, summary, status, url} for a ticket the account can see."""
+    r = _send(client, "GET", f"{url}/rest/api/3/issue/{key}", "the ticket", params={"fields": "summary,status"},
+              auth=(email, token), headers={"Accept": "application/json"})
+    if r.status_code == 404:
+        raise JiraError(f"There's no ticket {key} that the Jira account can see.")
+    if r.status_code in (401, 403):
+        raise JiraError(f"Jira turned down reading {key} ({r.status_code}).")
+    if r.status_code >= 400:
+        raise JiraError(f"Jira answered {r.status_code} reading {key}." + (f" {_why(r)}" if _why(r) else ""))
+    f = (r.json() or {}).get("fields") or {}
+    return {"key": key, "summary": str(f.get("summary") or ""), "status": str((f.get("status") or {}).get("name") or ""),
+            "url": f"{url}/browse/{key}"}
+
+
+def comment(client: httpx.Client, url: str, email: str, token: str, key: str, doc: dict) -> str:
+    """Adds a comment (Atlassian document format) to the ticket; its id."""
+    r = _send(client, "POST", f"{url}/rest/api/3/issue/{key}/comment", "the comment", json={"body": doc},
+              auth=(email, token), headers={"Accept": "application/json"})
+    if r.status_code == 404:
+        raise JiraError(f"There's no ticket {key} that the Jira account can see.")
+    if r.status_code >= 400:
+        raise JiraError(f"Jira didn't take the comment on {key} ({r.status_code})." + (f" {_why(r)}" if _why(r) else ""))
+    try:
+        return str(r.json().get("id") or "")
+    except ValueError:
+        return ""
+
+
+def attach(client: httpx.Client, url: str, email: str, token: str, key: str, name: str, data: bytes, kind: str) -> None:
+    r = _send(client, "POST", f"{url}/rest/api/3/issue/{key}/attachments", "the attachment", files={"file": (name, data, kind)},
+              auth=(email, token), headers={"Accept": "application/json", "X-Atlassian-Token": "no-check"})
+    if r.status_code >= 400:
+        raise JiraError(f"Jira didn't take the attachment on {key} ({r.status_code})." + (f" {_why(r)}" if _why(r) else ""))

@@ -730,6 +730,77 @@ def delete_jira(user: dict = Depends(require_integrations)):
     return {"jira": _jira_view()}
 
 
+# ---------- Jira for the other services, inside the stack (Device retirement posts to a ticket) ----------
+# The front door never routes /internal/* (Caddyfile), and each request must carry X-CP-Internal: a token
+# signed with AUTH_SECRET for "internal:jira" (access.issue), so only another service of this site can use it.
+
+def require_internal(request: Request) -> dict:
+    claims = access.verify(request.headers.get("x-cp-internal", ""), "internal:jira")
+    if not claims:
+        raise HTTPException(403, "Not for you.")
+    j = db.setting("jira")
+    if not j:
+        raise HTTPException(422, "Jira isn't connected (Settings → Connections → Integrations).")
+    token = jira.unseal(j.get("token", ""), access.AUTH_SECRET)
+    if not token:
+        raise HTTPException(422, "The Jira API token can't be read any more: enter it again under Settings → Connections.")
+    return {**j, "token": token, "caller": claims["email"]}
+
+
+def _jira_key(key: str) -> str:
+    key = key.strip().upper()
+    if not jira.ISSUE.match(key):
+        raise HTTPException(422, "A Jira ticket key looks like ITSD-4821.")
+    return key
+
+
+class JiraComment(BaseModel):
+    body: dict
+
+
+@app.get("/internal/jira/issue/{key}", include_in_schema=False)
+def internal_jira_issue(key: str, j: dict = Depends(require_internal)):
+    try:
+        with jira_client() as client:
+            return jira.issue(client, j["url"], j["email"], j["token"], _jira_key(key))
+    except jira.JiraError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/internal/jira/issue/{key}/comment", include_in_schema=False)
+def internal_jira_comment(key: str, body: JiraComment, j: dict = Depends(require_internal)):
+    key = _jira_key(key)
+    if len(json.dumps(body.body)) > 30000:
+        raise HTTPException(413, "That comment is too long for Jira.")
+    try:
+        with jira_client() as client:
+            cid = jira.comment(client, j["url"], j["email"], j["token"], key, body.body)
+    except jira.JiraError as e:
+        raise HTTPException(422, str(e))
+    log.info(json.dumps({"severity": "INFO", "message": "Jira comment posted", "issue": key, "for": j["caller"]}))
+    return {"id": cid}
+
+
+@app.post("/internal/jira/issue/{key}/attachments", include_in_schema=False)
+async def internal_jira_attach(key: str, request: Request, j: dict = Depends(require_internal)):
+    """The file is the request body; its name is in X-File-Name."""
+    key = _jira_key(key)
+    data = await request.body()
+    if not data:
+        raise HTTPException(422, "Send the file as the request body.")
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(413, "That file is too big to attach here.")
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", request.headers.get("x-file-name") or "attachment")[:120]
+    kind = (request.headers.get("content-type") or "application/octet-stream").split(";")[0][:100]
+    try:
+        with jira_client() as client:
+            jira.attach(client, j["url"], j["email"], j["token"], key, name, data, kind)
+    except jira.JiraError as e:
+        raise HTTPException(422, str(e))
+    log.info(json.dumps({"severity": "INFO", "message": "Jira attachment added", "issue": key, "file": name, "for": j["caller"]}))
+    return {"ok": True}
+
+
 @app.get("/api/directory", dependencies=[Depends(require_accounts)])
 def search_directory(q: str = "", user: dict = Depends(require_people)):
     """People in the company directory matching q, for adding someone: name and email, and whether
@@ -848,6 +919,7 @@ ICONS = {
     "team": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
     "tasks": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 7h8M13 17h8"/></svg>',
     "projects": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6"/></svg>',
+    "retire": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/><path d="m9.5 7.5 5 5M14.5 7.5l-5 5"/></svg>',
     "restart": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
 }
 

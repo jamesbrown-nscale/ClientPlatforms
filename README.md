@@ -9,6 +9,7 @@ The Client Platforms team's tools, behind one sign-in, as a Docker stack on a sm
 | `/elevation/` | Admin elevation log: every Windows admin elevation request | [`services/elevation`](services/elevation) (app: [ElevationApp](https://github.com/jamesbrown-nscale/ElevationApp)) |
 | `/changes/` | Change management: raise, review and approve changes, through a flow per change type | [`services/projects`](services/projects) (`app/changes.py`) |
 | `/devices/` | Devices: every device in Jamf and Intune (make, model, OS, platform, who uses it) | [`services/inventory`](services/inventory) |
+| `/retire/` | Device retirement: wipe a leaver's devices and take them off Okta, Intune or Jamf, CrowdStrike, Patch Manager Plus and Orion, once their Okta account is off | [`services/inventory`](services/inventory) (`app/retire.py`) |
 | `/restart/` | Restart reminder: which devices have gone too long without a restart, who put it off | [`services/restart`](services/restart) (app: [WindowsRestart](https://github.com/jamesbrown-nscale/WindowsRestart)) |
 | `/packaging/` | App Packaging: upload an installer, script or folder, get an .intunewin with its install and uninstall commands | [`services/packaging`](services/packaging) |
 | `/projects/` | Projects: small project workspaces (status, timeline, RAID, delivery logs, budget, closure) | [`services/projects`](services/projects) |
@@ -178,6 +179,37 @@ Devices are read again every hour (`SYNC_MINUTES`), and anyone who can edit Devi
 |---|---|---|
 | Jamf Pro | An API client whose API role has **Read Computers** (and **Read Mobile Devices** for iPhones and iPads) | `/api/v1/computers-inventory`, `/api/v2/mobile-devices/detail` |
 | Intune | An Entra app registration with the Graph *application* permission **DeviceManagementManagedDevices.Read.All** (admin consent) and a client secret | `graph.microsoft.com/v1.0/deviceManagement/managedDevices` |
+
+## Device retirement
+
+Under **Device Management**. Pick a leaver (from Users - FTE or Users - CT), tick which of their devices go (every device Jamf or Intune says is theirs), optionally give the **Jira ticket**, and type their name to confirm. The run carries on, on the server, and its page shows each device against each platform as it goes:
+
+| Step | What happens |
+|---|---|
+| **Okta account** | Must be **suspended** or **deprovisioned**. Anything else (or not in Okta) stops the run before anything changes; **Check Okta again** carries on once it's off. It's asked again (at most every 5 minutes) before every change, so an account switched back on stops the run. |
+| **Okta device** | The user's Okta device with the same serial (or name): deactivated, then deleted. |
+| **Wipe** | Sent through Intune (wipe) or Jamf (erase; a Mac without Apple silicon gets a Find My PIN, shown on the page). The run waits until the device confirms it, or someone chooses **Delete without wiping**; after 24 hours it's flagged on the page and the ticket. |
+| **Delete in Intune or Jamf** | Only once wiped (or skipped). |
+| **CrowdStrike** | The host is hidden. Computers only. |
+| **Patch Manager Plus** | The computer is removed. Computers only. |
+| **Orion** | Orion has no public API: a person removes it in Orion and presses **Mark done**. Computers only. |
+| **Okta group** | Last, once every device is wiped and deleted (so Intune can still reach them): the person is taken out of the group set under Settings → Connections → Okta (the Intune licence group). |
+
+A device already gone from a platform counts as done. A step that fails stops that device's later steps until someone presses **Retry** or **Skip** (with a reason). A platform that isn't connected is skipped and says so (Okta, and Intune or Jamf for their devices, must be connected to start). **Dry run** does every lookup and changes nothing. When it's done, their primary device is cleared on Users. **History** lists every run; **Download log** gives every step and the activity as a CSV.
+
+**Jira.** If a ticket was given, the run posts to it through the portal's Jira connection (Settings → Connections → Integrations): when it starts, as each device finishes, whenever something needs a person (a failed step, Orion waiting, a wipe not confirmed after 24 hours, a stop), and a summary with the full log attached. A Jira problem never stops the run; it shows in the activity. The portal serves this on `/internal/jira/*`, inside the stack only (Caddy never routes `/internal/*`), to requests carrying a token signed with `AUTH_SECRET` for `internal:jira`.
+
+**Settings → Connections** (Device retirement admins), each checked as it's saved, secrets encrypted with a key made from `AUTH_SECRET`:
+
+| Connection | What it needs |
+|---|---|
+| Okta | The org address and an API token from an admin who can read users, manage devices and manage the group's members; then the group to take leavers out of (one people are added to directly, not by a group rule). |
+| Intune (retirement) | An Entra app of its own with `DeviceManagementManagedDevices.ReadWrite.All` and `DeviceManagementManagedDevices.PrivilegedOperations.All` (admin consent). Devices keeps its read-only app. |
+| Jamf Pro (retirement) | An API client of its own whose role can send computer and mobile device remote wipe commands, read computers and mobile devices (their command history), and delete them. |
+| CrowdStrike Falcon | An API client with Hosts: Read and Write, and its cloud (US-1, US-2, EU-1, US-GOV-1). |
+| Patch Manager Plus Cloud | A Zoho self client: client ID, secret and a refresh token with `PatchManagerPlusCloud.Common.READ` and `PatchManagerPlusCloud.SOM.UPDATE`, and the data centre. |
+
+View sees runs; Edit starts them, retries, skips and marks Orion done; Admin also the connections. Runs live in the inventory database (`retire_runs`, `retire_devices`, `retire_steps`, `retire_events`).
 
 ## Users
 

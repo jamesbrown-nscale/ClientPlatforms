@@ -18,7 +18,11 @@ People:   /devices/api/devices[.csv]      devices, with whose primary device eac
 Services: /internal/teams, /internal/users/{email}   departments and divisions, and one user, for
           the Team tool (projects service). Not routed by the front door: only reachable inside the stack.
 
-Settings: DATABASE_PATH, SYNC_MINUTES (0 = only when asked), AUTH_MODE, AUTH_SECRET, PORTAL_URL.
+Device retirement (/retire/): a leaver's devices wiped and taken off Okta, Intune or Jamf, CrowdStrike, Patch
+Manager Plus and Orion, after checking their Okta account is off (retire.py, retire_platforms.py).
+
+Settings: DATABASE_PATH, SYNC_MINUTES (0 = only when asked), AUTH_MODE, AUTH_SECRET, PORTAL_URL,
+          PORTAL_INTERNAL_URL (the portal inside the stack, for Jira: http://portal:8080), RETIRE_WORKER (0 = off).
 """
 import csv
 import io
@@ -42,7 +46,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import access, auth, connectors, recycle
+from . import access, auth, connectors, recycle, retire
 from .auth import ALL_USERS, DEPARTMENTS, DEVICES, ORG, USERS, USERS_CT, User
 from .connectors import PLATFORMS, SyncError
 from .store import Store, clean_email, now
@@ -196,6 +200,7 @@ def sync_soon() -> None:
 async def lifespan(app):
     if SYNC_MINUTES > 0:
         threading.Thread(target=_loop, daemon=True, name="sync").start()
+    retirement.start()   # Device retirement's runs carry on in the background (retire.py)
     yield
 
 
@@ -1605,6 +1610,19 @@ def _all_csv(emails: list[str] | None) -> Response:
     return _csv(cols, rows, f"all-users{'-view' if emails is not None else ''}-{datetime.now(timezone.utc):%Y%m%d-%H%M}.csv")
 
 
+# ---------- Device retirement (retire.py): a leaver's devices off every platform ----------
+
+def _clear_primary(list_key: str, email: str, device_ids: list[str], by: str) -> None:
+    """After a run: their primary device, if it was one of those retired, is cleared on their list."""
+    for key, ls in all_lists():
+        if key == list_key and (u := ls.user(email)) and u["primary_device"] in device_ids:
+            ls.save_users([{"email": email, "primary_device": ""}], by)
+
+
+retirement = retire.Engine(lambda: store, lambda: make_client(), lambda: all_users(), _clear_primary)
+retire_app = retire.make_app(retirement, STATIC, _Static(directory=STATIC), _http_error, _value_error, _page)
+
+
 org_app = _view_app("Nscale Org chart", ORG, "org.html", auth.org_viewer)
 departments_app = _view_app("Nscale Departments", DEPARTMENTS, "departments.html", auth.departments_viewer)
 
@@ -1646,7 +1664,7 @@ def _for_list(sub, key: str):
     return asgi
 
 
-for _path, _sub in (("/devices", devices_app), ("/all-users", all_app), ("/users", _for_list(users_app, USERS)), ("/users-ct", _for_list(users_app, USERS_CT)),
+for _path, _sub in (("/devices", devices_app), ("/retire", retire_app), ("/all-users", all_app), ("/users", _for_list(users_app, USERS)), ("/users-ct", _for_list(users_app, USERS_CT)),
                     ("/org", org_app), ("/departments", departments_app)):
     app.add_api_route(_path, (lambda p: lambda: RedirectResponse(p + "/"))(_path), include_in_schema=False)
     app.mount(_path, _sub)

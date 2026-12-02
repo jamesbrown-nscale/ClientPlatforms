@@ -760,6 +760,7 @@ const HELP = { none: 'No access. The tool is hidden.', view: 'Sees everything, c
 // What admin adds in each tool, shown under its name in the role editor.
 const ADMIN_NOTE = {
   devices: 'Jamf and Intune connections (Settings → Connections)',
+  retire: 'Okta, CrowdStrike, Patch Manager Plus and the wipe-and-delete connections, and the Okta group (Settings → Connections)',
   notifications: 'Device keys and install steps (Settings → Applications)',
   elevation: 'Device keys and install steps (Settings → Applications)',
   restart: 'Device keys and install steps (Settings → Applications)',
@@ -956,7 +957,7 @@ function setupTabs(available) {
     }
     if (tab === 'connections' && !$('connectionsTab').dataset.loaded) {
       $('connectionsTab').dataset.loaded = '1';
-      $('connectionsTab').innerHTML = '<div id="cxDevices"></div><div id="cxInt"></div>';
+      $('connectionsTab').innerHTML = '<div id="cxDevices"></div><div id="cxRetire"></div><div id="cxInt"></div>';
       const load = (src, ready, where, what) => {
         const sc = document.createElement('script');
         sc.src = src; sc.onload = ready;
@@ -965,6 +966,8 @@ function setupTabs(available) {
       };
       // Jamf and Intune live with Devices (inventory service, for Devices admins); Jira with this portal (Manage integrations).
       if (CX.devices) load('/devices/static/connections.js', () => window.cpConnections.mount($('cxDevices')), 'cxDevices', 'Device sources');
+      // Okta, CrowdStrike, Patch Manager Plus and the wipe-and-delete clients live with Device retirement (its admins).
+      if (CX.retire) load('/retire/static/retire-connections.js', () => window.cpRetireConnections.mount($('cxRetire')), 'cxRetire', 'Device retirement');
       if (CX.integrations) load('/static/integrations.js', () => window.cpIntegrations.mount($('cxInt')), 'cxInt', 'Integrations');
     }
   };
@@ -979,7 +982,7 @@ window.cpRefresh = async () => {
   else if (tab === 'permissions' && !ROLE_DIRTY) await loadRoles(ROLE?.id);
   else if (tab === 'bin') await loadBin();
   else if (tab === 'apps') await loadApps();
-  else if (tab === 'connections') { window.cpConnections?.refresh?.(); window.cpIntegrations?.refresh?.(); }
+  else if (tab === 'connections') { window.cpConnections?.refresh?.(); window.cpRetireConnections?.refresh?.(); window.cpIntegrations?.refresh?.(); }
 };
 
 /* ---------- Start ---------- */
@@ -1000,10 +1003,10 @@ window.cpRefresh = async () => {
   BIN_SOURCES = [...(can('people') && me.accounts ? [''] : []),
                  ...['projects', 'tasks', 'team', 'changes', 'users', 'kb'].filter(adminOf).map(t => '/' + t)];
   const available = [me.passwords && 'account', can('settings') && 'site', can('people') && me.accounts && 'people',
-                     can('people') && me.accounts && 'permissions', changesAdmin && 'changes', (devicesAdmin || can('integrations')) && 'connections',
+                     can('people') && me.accounts && 'permissions', changesAdmin && 'changes', (devicesAdmin || adminOf('retire') || can('integrations')) && 'connections',
                      (can('settings') || ['notifications', 'elevation', 'restart'].some(adminOf)) && 'apps',
                      BIN_SOURCES.length && 'bin'].filter(Boolean);
-  CX = { devices: devicesAdmin, integrations: can('integrations') };
+  CX = { devices: devicesAdmin, retire: adminOf('retire'), integrations: can('integrations') };
   if (!available.length || (available.length === 1 && available[0] === 'account')) $('title').textContent = 'Your account';
   if (me.oidc) $('peopleSub').textContent += ` People sign in with ${me.provider}: only people on this list get in. Add them with the email they sign in with${me.directory ? `, or find them in ${me.directory}` : ''}.`;
   if (me.directory) $('udDir').textContent = me.directory;

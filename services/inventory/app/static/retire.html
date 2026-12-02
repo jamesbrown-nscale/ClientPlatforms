@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device retirement · Nscale Client Platforms</title>
+<link rel="icon" href="static/nscale-icon.svg">
+<link rel="stylesheet" href="static/inventory.css">
+<script src="/static/dialog.js"></script>
+<script src="/static/nav.js" defer></script>
+<style>
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--grey-fill); border-radius: 10px; }
+  .tabs a { height: 32px; padding: 0 14px; border-radius: 8px; display: inline-flex; align-items: center; color: var(--text2); text-decoration: none; font-weight: 600; }
+  .tabs a[aria-current="page"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(4,14,39,.08); }
+  .sec { padding: 20px 24px; margin-bottom: 16px; }
+  .sec h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  .field input { height: 40px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; font-weight: 400; outline: none; }
+  .field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,65,243,.12); }
+  .search { position: relative; max-width: 560px; margin-top: 14px; }
+  .hits { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: 4px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: 0 10px 30px rgba(4,14,39,.12); max-height: 320px; overflow: auto; }
+  .hits button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 10px 14px; cursor: pointer; }
+  .hits button:hover, .hits button:focus { background: var(--surface); }
+  .person { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 14px 16px; margin-top: 14px; border: 1px solid var(--surface); border-radius: 10px; background: var(--page); }
+  .av { width: 44px; height: 44px; border-radius: 999px; background: var(--surface); color: var(--primary); font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
+  .facts { display: flex; gap: 22px; flex-wrap: wrap; font-size: 13px; }
+  .facts span { display: block; color: var(--text2); }
+  .jira { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 16px; }
+  .jira .field { width: 200px; } .jira input { font-family: ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; }
+  .jirainfo { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; font-size: 13px; flex: 1; min-width: 240px; }
+  .jirainfo.ok { background: var(--ok-fill); color: var(--ok-text); } .jirainfo.err { background: var(--err-fill); color: var(--err); }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+  ol.what { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  ol.what li { padding: 7px 12px; border: 1px solid var(--surface); border-radius: 8px; font-size: 13px; }
+  ol.what li.wipe { border-color: #F3B5AF; color: var(--err); } ol.what li.hand { border-style: dashed; border-color: #E5B45A; color: var(--warn); }
+  .go { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin: 4px 0 24px; }
+  .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  .btn.red { background: #B42318; border-color: #B42318; color: #fff; font-weight: 600; } .btn.red:hover { background: #912018; }
+  .bar2 { height: 10px; border-radius: 999px; background: var(--grey-fill); overflow: hidden; margin-top: 10px; }
+  .bar2 i { display: block; height: 100%; background: #12805C; border-radius: 999px; transition: width .3s; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--text2); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .strip { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 14px 18px; margin-bottom: 16px; }
+  .strip .dot { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0; color: #fff; font-weight: 700; }
+  .grid td.cell { padding: 6px 4px; vertical-align: top; }
+  .c { border: 1px solid transparent; border-radius: 10px; padding: 9px 10px; min-height: 58px; font-size: 12.5px; }
+  .c b { display: block; font-size: 13px; }
+  .c .acts2 { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .c-done { background: #EAF8F2; border-color: #B6E6D2; color: #0B5D44; }
+  .c-running { background: #EEF2FF; border-color: #C1CFF7; color: #0B34C8; }
+  .c-waiting_device { background: #F3F0FF; border-color: #CFC3FB; color: #4C33CC; }
+  .c-waiting_user { background: #FFF8E8; border-color: #E5B45A; color: #7A4A00; }
+  .c-failed, .c-stopped { background: var(--err-fill); border-color: #F3B5AF; color: var(--err); }
+  .c-pending { background: var(--page); border-color: var(--surface); color: var(--text2); }
+  .c-skipped { background: var(--grey-fill); border-color: #D5D9E3; color: #3B404E; }
+  .c-na { border: 1px dashed var(--surface); color: var(--text2); }
+  .spin { animation: spin 1s linear infinite; display: inline-block; } @keyframes spin { to { transform: rotate(360deg); } }
+  .st-badge.done { background: var(--ok-fill); color: var(--ok-text); } .st-badge.stopped, .st-badge.attention { background: var(--err-fill); color: var(--err); }
+  .st-badge.running { background: #E1EAF9; color: #0B34C8; } .st-badge.waiting { background: #FFF1D6; color: var(--warn); }
+  ul.log { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; max-height: 360px; overflow: auto; }
+  ul.log li { display: flex; gap: 12px; padding: 4px 0; } ul.log time { color: var(--text2); flex: none; width: 170px; white-space: nowrap; }
+  ul.log li.error { color: var(--err); } ul.log li.warn { color: var(--warn); }
+  .cols { display: flex; gap: 16px; flex-wrap: wrap; } .cols > * { flex: 1 1 340px; min-width: 0; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--page); }
+  @media (max-width: 700px) { .facts { gap: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <img src="static/nscale-wordmark.svg" alt="Nscale">
+    <span class="app">Client Platforms</span>
+    <a class="home" href="/">All tools</a>
+    <div class="who"><span id="who"></span> · <a href="/logout" style="color:inherit">Sign out</a></div>
+  </div>
+</header>
+<main>
+  <div class="head">
+    <div>
+      <h1>Device retirement</h1>
+      <p class="sub">Wipe a leaver's devices and take them off every platform, once their Okta account is off.</p>
+    </div>
+    <nav class="tabs" aria-label="Device retirement">
+      <a href="#new" id="t-new">New retirement</a>
+      <a href="#history" id="t-history">History</a>
+    </nav>
+  </div>
+  <div class="notice" id="notice" hidden></div>
+  <div id="view"><div class="card empty">Loading…</div></div>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const when = s => s ? new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const ago = s => {
+    if (!s) return 'never';
+    const d = (Date.now() - new Date(s)) / 86400000;
+    return d < 1 ? 'today' : d < 2 ? 'yesterday' : `${Math.floor(d)} days ago`;
+  };
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { ...opts, cache: 'no-store', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'nscale-admin', ...(opts.headers || {}) } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const d = data.detail;
+      throw new Error(Array.isArray(d) ? d.map(x => (x.msg || '').replace(/^Value error, /, '')).join('; ') : (d || res.statusText));
+    }
+    return data;
+  }
+  const notice = (text, kind = '') => { const n = $('notice'); n.hidden = !text; n.className = 'notice ' + kind; n.textContent = text || ''; };
+
+  let ME = null, TIMER = null;
+  const STEPS = ['okta_device', 'wipe', 'mdm_delete', 'crowdstrike', 'pmp', 'orion'];
+  const HEAD = { okta_device: 'Okta device', wipe: 'Wipe', mdm_delete: 'Delete in Intune or Jamf', crowdstrike: 'CrowdStrike', pmp: 'Patch Manager Plus', orion: 'Orion' };
+  const LABEL = { pending: 'Not started', running: 'Running', waiting_device: 'Waiting for the device', waiting_user: 'Waiting on you',
+    done: 'Done', failed: 'Failed', stopped: 'Stopped', skipped: 'Skipped', na: 'Not applicable' };
+  const RUN = { running: 'Running', waiting: 'Waiting', attention: 'Needs attention', stopped: 'Stopped', done: 'Complete' };
+
+  async function route() {
+    clearTimeout(TIMER);
+    notice('');
+    const h = location.hash.slice(1) || 'new';
+    $('t-new').toggleAttribute('aria-current', h === 'new'); $('t-new').setAttribute('aria-current', h === 'new' ? 'page' : 'false');
+    $('t-history').setAttribute('aria-current', h === 'history' || h.startsWith('run=') ? 'page' : 'false');
+    if (h.startsWith('run=')) return showRun(h.slice(4));
+    if (h === 'history') return history();
+    return newRun();
+  }
+
+  // ---------- New retirement ----------
+
+  let PICK = null;   // {person, devices, busy}
+  function newRun() {
+    if (!ME.canEdit) {
+      $('view').innerHTML = '<div class="card empty"><b>You can see past runs but not start one.</b>Ask for edit access to Device retirement.</div>';
+      return;
+    }
+    const missing = [!ME.connections.okta && 'Okta', !ME.connections.intune_retire && 'Intune (retirement)', !ME.connections.jamf_retire && 'Jamf Pro (retirement)']
+      .filter(Boolean);
+    $('view').innerHTML = `
+      ${missing.length ? `<div class="notice info">Not connected yet: ${esc(missing.join(', '))}. ${ME.admin ? 'Set them up under <a href="/settings#connections">Settings → Connections</a>.' : 'Ask a Device retirement admin to connect them.'}</div>` : ''}
+      <section class="card sec">
+        <h2>Who's leaving?</h2><p class="sub">Search Users - FTE and Users - CT by name or email.</p>
+        <div class="search"><div class="field"><label for="q" class="sr" style="position:absolute;left:-9999px">Person</label>
+          <input id="q" type="search" placeholder="Name or email" autocomplete="off" spellcheck="false"></div>
+          <div class="hits" id="hits" hidden></div></div>
+        <div id="picked"></div>
+      </section>
+      <div id="rest"></div>`;
+    let t;
+    $('q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 200); });
+    $('q').addEventListener('keydown', e => { if (e.key === 'Escape') $('hits').hidden = true; });
+    if (PICK) drawPick();
+  }
+
+  async function search() {
+    const q = $('q').value.trim();
+    if (q.length < 2) { $('hits').hidden = true; return; }
+    try {
+      const { people } = await api(`api/people?q=${encodeURIComponent(q)}`);
+      $('hits').innerHTML = people.length ? people.map((p, i) => `<button type="button" data-i="${i}"><b>${esc(p.name || p.email)}</b>
+        <span class="muted">${esc(p.email)}${p.title ? ' · ' + esc(p.title) : ''} · ${esc(p.listName)}</span></button>`).join('')
+        : '<div class="muted" style="padding:12px 14px">Nobody matches.</div>';
+      $('hits').hidden = false;
+      $('hits').querySelectorAll('button').forEach(b => b.onclick = () => pick(people[+b.dataset.i]));
+    } catch (e) { notice(e.message); }
+  }
+
+  async function pick(p) {
+    $('hits').hidden = true;
+    $('q').value = p.email;
+    try {
+      PICK = await api(`api/people/${encodeURIComponent(p.email)}?userList=${encodeURIComponent(p.list)}`);
+      PICK.on = new Set(PICK.devices.map(d => d.id));
+      PICK.jira = null; PICK.dry = false;
+      drawPick();
+    } catch (e) { notice(e.message); }
+  }
+
+  function drawPick() {
+    const p = PICK.person, init = (p.name || p.email).split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    $('picked').innerHTML = `<div class="person"><span class="av">${esc(init)}</span>
+        <div style="flex:1;min-width:200px"><b>${esc(p.name || p.email)}</b><div class="muted">${esc([p.title, p.department, p.division].filter(Boolean).join(' · '))}</div></div>
+        <div class="facts"><div><span>Line manager</span><b>${esc(p.managerName || '–')}</b></div><div><span>User type</span><b>${esc(p.type || 'Standard')}</b></div>
+          <div><span>List</span><b>${esc(p.listName)}</b></div><div><span>Okta</span><b>Checked when you start</b></div></div></div>
+      ${PICK.busy.length ? `<div class="notice" style="margin:12px 0 0">There's already a run going for them (${esc(PICK.busy.join(', '))}). <a href="#history">See History</a>.</div>` : ''}
+      <div class="jira"><div class="field"><label for="jk">Jira ticket <span class="muted" style="font-weight:400">optional</span></label>
+        <input id="jk" placeholder="ITSD-4821" value="${esc(PICK.jiraKey || '')}" autocomplete="off" spellcheck="false"></div>
+        <div class="jirainfo" id="jinfo">${PICK.jira ? jiraLine(PICK.jira) : '<span class="muted">Every step is posted to the ticket as the run goes, with the full log at the end.</span>'}</div></div>`;
+    let t;
+    $('jk').addEventListener('input', () => { clearTimeout(t); PICK.jiraKey = $('jk').value.trim().toUpperCase(); PICK.jira = null; t = setTimeout(checkJira, 400); });
+    drawRest();
+  }
+
+  function jiraLine(j) {
+    if (j.error) return esc(j.error);
+    return `<b>${esc(j.summary)}</b><span>· ${esc(j.status)}</span>`;
+  }
+
+  async function checkJira() {
+    const el = $('jinfo'), key = PICK.jiraKey;
+    if (!key) { el.className = 'jirainfo'; el.innerHTML = '<span class="muted">Every step is posted to the ticket as the run goes, with the full log at the end.</span>'; return; }
+    el.className = 'jirainfo'; el.textContent = 'Looking it up…';
+    try { PICK.jira = await api(`api/jira/${encodeURIComponent(key)}`); el.className = 'jirainfo ok'; }
+    catch (e) { PICK.jira = { error: e.message }; el.className = 'jirainfo err'; }
+    if (PICK.jiraKey === key) el.innerHTML = jiraLine(PICK.jira);
+  }
+
+  function drawRest() {
+    const n = PICK.on.size, word = n === 1 ? 'device' : 'devices';
+    $('rest').innerHTML = `
+      <section class="card" style="margin-bottom:16px">
+        <div class="toolbar"><div><h2 style="font-size:16px;margin:0">Devices to retire</h2>
+          <div class="muted">Everything Jamf or Intune says is theirs. Untick any that should stay.</div></div><span class="sp"></span>
+          <span class="count">${n} of ${PICK.devices.length} selected</span></div>
+        <div class="tablewrap"><table>
+          <thead><tr><th style="width:44px"><span style="position:absolute;left:-9999px">Include</span></th><th>Device</th><th>Model and OS</th><th>Serial</th><th>Managed in</th><th class="hide-sm">Last check-in</th></tr></thead>
+          <tbody>${PICK.devices.length ? PICK.devices.map(d => `<tr style="${PICK.on.has(d.id) ? '' : 'opacity:.5'}">
+            <td><input type="checkbox" data-id="${esc(d.id)}" ${PICK.on.has(d.id) ? 'checked' : ''} aria-label="Include ${esc(d.name)}" style="width:18px;height:18px"></td>
+            <td><b>${esc(d.name || '(no name)')}</b> ${d.primary ? '<span class="badge" style="background:var(--surface);color:var(--primary)">Primary</span>' : ''}</td>
+            <td>${esc(d.model)}<div class="muted">${esc([d.os, d.osVersion].filter(Boolean).join(' '))}</div></td>
+            <td class="mono">${esc(d.serial)}</td><td>${esc(d.platform)}</td><td class="hide-sm muted">${esc(ago(d.lastSeen))}</td></tr>`).join('')
+            : '<tr><td colspan="6" class="empty"><b>No devices</b>Jamf and Intune have nothing assigned to them.</td></tr>'}</tbody></table></div>
+      </section>
+      <section class="card sec">
+        <h2>What happens</h2>
+        <ol class="what"><li>1 · Okta account must be suspended or deprovisioned</li><li>2 · Delete the device from Okta</li>
+          <li class="wipe">3 · Wipe through Intune or Jamf</li><li>4 · Delete from Intune or Jamf</li><li>5 · Hide in CrowdStrike</li>
+          <li>6 · Remove from Patch Manager Plus</li><li class="hand">7 · Remove in Orion (you confirm)</li>
+          <li>8 · Remove from the Okta group ${ME.group ? '<b>' + esc(ME.group) + '</b>' : '(none set)'}</li></ol>
+        <p class="sub" style="margin-top:10px;color:var(--err);font-weight:600">Wiping erases everything on the device and can't be undone. Each device is deleted only once it confirms the wipe.</p>
+        <p class="muted" style="margin:4px 0 0">Phones and tablets skip CrowdStrike, Patch Manager Plus and Orion. A device already gone from a platform counts as done.</p>
+      </section>
+      <div class="go">
+        <label class="check"><input type="checkbox" id="dry" ${PICK.dry ? 'checked' : ''} style="width:18px;height:18px">
+          <span><b>Dry run</b> <span class="muted">· look everything up, change nothing</span></span></label>
+        <div style="display:flex;gap:8px"><button class="btn" type="button" id="cancel">Cancel</button>
+          <button class="btn ${PICK.dry ? 'primary' : 'red'}" type="button" id="goBtn" ${n ? '' : 'disabled'}>${PICK.dry ? 'Dry run' : 'Wipe and retire'} ${n} ${word}</button></div>
+      </div>`;
+    $('rest').querySelectorAll('input[data-id]').forEach(cb => cb.onchange = () => { cb.checked ? PICK.on.add(cb.dataset.id) : PICK.on.delete(cb.dataset.id); drawRest(); });
+    $('dry').onchange = () => { PICK.dry = $('dry').checked; drawRest(); };
+    $('cancel').onclick = () => { PICK = null; newRun(); };
+    $('goBtn').onclick = go;
+  }
+
+  async function go() {
+    const p = PICK.person, n = PICK.on.size, name = p.name || p.email;
+    let confirm = '';
+    if (!PICK.dry) {
+      confirm = await cp.prompt({ title: `Wipe and retire ${n} device${n === 1 ? '' : 's'}?`, danger: true, confirm: 'Wipe and retire',
+        message: `${name}'s devices are wiped, then deleted from Okta, ${[...new Set(PICK.devices.filter(d => PICK.on.has(d.id)).map(d => d.platform))].join(' and ')}, CrowdStrike and Patch Manager Plus. Wiping can't be undone.`,
+        label: `Type ${name} to confirm`, match: name });
+      if (confirm === null) return;
+    }
+    try {
+      const r = await api('api/runs', { method: 'POST', body: JSON.stringify({ email: p.email, userList: p.list, deviceIds: [...PICK.on],
+        jiraKey: PICK.jiraKey || '', dryRun: PICK.dry, confirm }) });
+      PICK = null;
+      location.hash = 'run=' + r.id;
+    } catch (e) { notice(e.message); window.scrollTo(0, 0); }
+  }
+
+  // ---------- History ----------
+
+  async function history() {
+    try {
+      const { runs } = await api('api/runs');
+      $('view').innerHTML = `<section class="card"><div class="tablewrap"><table>
+        <thead><tr><th>Run</th><th>Person</th><th>Jira</th><th>Devices</th><th class="hide-sm">Started by</th><th>When</th><th>Result</th></tr></thead>
+        <tbody>${runs.length ? runs.map(r => `<tr class="click" data-id="${esc(r.id)}" tabindex="0">
+          <td class="mono">${esc(r.ref)}</td><td><b>${esc(r.name || r.email)}</b></td><td class="mono">${esc(r.jiraKey || '–')}</td><td>${r.devices}</td>
+          <td class="hide-sm">${esc(r.createdBy)}</td><td>${esc(when(r.createdAt))}</td>
+          <td><span class="badge st-badge ${esc(r.status)}">${r.dryRun ? 'Dry run · ' : ''}${esc(RUN[r.status] || r.status)}</span></td></tr>`).join('')
+          : '<tr><td colspan="7" class="empty"><b>No runs yet</b>Retirements show here once they start.</td></tr>'}</tbody></table></div></section>`;
+      $('view').querySelectorAll('tr[data-id]').forEach(tr => {
+        tr.onclick = () => location.hash = 'run=' + tr.dataset.id;
+        tr.onkeydown = e => { if (e.key === 'Enter') tr.click(); };
+      });
+    } catch (e) { notice(e.message); }
+  }
+
+  // ---------- One run ----------
+
+  async function showRun(id) {
+    let r;
+    try { r = await api(`api/runs/${encodeURIComponent(id)}`); } catch (e) { notice(e.message); return; }
+    const pct = r.progress.total ? Math.round(r.progress.done * 100 / r.progress.total) : 0;
+    const by = {};
+    r.steps.forEach(s => { by[(s.deviceId || '') + '|' + s.step] = s; });
+    const acct = r.steps[0], group = r.steps[r.steps.length - 1];
+    const live = !['done', 'stopped'].includes(r.status);
+    $('view').innerHTML = `
+      <div class="head" style="margin-bottom:14px"><div>
+        <h2 style="font-size:20px;margin:0">${esc(r.name || r.email)} · ${r.devices.length} device${r.devices.length === 1 ? '' : 's'}</h2>
+        <p class="sub">${r.dryRun ? '<b>Dry run</b> · ' : ''}Started by ${esc(r.createdBy)} ${esc(when(r.createdAt))} · <span class="mono">${esc(r.ref)}</span>
+          ${r.jiraKey ? ` · Jira <span class="mono">${esc(r.jiraKey)}</span>` : ''}</p></div>
+        <div class="acts"><span class="badge st-badge ${esc(r.status)}" style="height:28px;display:inline-flex;align-items:center">${live && r.status === 'running' ? '<span class="spin">↻</span>&nbsp;' : ''}${esc(RUN[r.status] || r.status)}</span>
+          <a class="btn small" href="api/runs/${encodeURIComponent(r.id)}/log.csv" download>Download log</a></div></div>
+      <section class="card sec">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><b>Overall progress</b>
+          <span class="muted"><b style="color:var(--text)">${r.progress.done} of ${r.progress.total}</b> steps · ${pct}%</span></div>
+        <div class="bar2" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Overall progress"><i style="width:${pct}%"></i></div>
+        <div class="legend"><span><i style="background:#12805C"></i>Done</span><span><i style="background:#0B34C8"></i>Running</span>
+          <span><i style="background:#6D4DFF"></i>Waiting for the device</span><span><i style="background:#B07A10"></i>Waiting on you</span>
+          <span><i style="background:#B42318"></i>Failed</span><span><i style="background:#C9CED9"></i>Not started or not applicable</span></div>
+      </section>
+      ${strip(acct, `Okta account${r.oktaStatus ? ': ' + esc(r.oktaStatus.toLowerCase()) : ''}`,
+        acct.status === 'done' ? `Checked ${esc(when(r.oktaCheckedAt))}. Checked again before anything is changed.` : esc(acct.detail || 'Checked first.'),
+        acct.status === 'stopped' && ME.canEdit ? `<button class="btn primary small" data-recheck>Check Okta again</button>` : '')}
+      <section class="card" style="margin-bottom:16px"><div class="tablewrap"><table class="grid" style="min-width:1040px;table-layout:fixed">
+        <thead><tr><th style="width:14%">Device</th>${STEPS.map(s => `<th>${HEAD[s]}</th>`).join('')}</tr></thead>
+        <tbody>${r.devices.map(d => `<tr><td style="vertical-align:top;padding-top:16px"><b>${esc(d.name || '(no name)')}</b>
+            <div class="muted">${esc(d.kind === 'mobile' ? 'Phone or tablet' : d.os || 'Computer')}${d.primary ? ' · Primary' : ''}</div><div class="mono muted">${esc(d.serial)}</div></td>
+          ${STEPS.map(n => `<td class="cell">${cell(by[d.id + '|' + n], d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>
+      ${strip(group, `Okta group${r.group ? ': ' + esc(r.group) : ''}`,
+        group.status === 'pending' ? 'Runs last, once every device is wiped and deleted, so Intune can still reach them.' : esc(group.detail), stepActs(group))}
+      <section class="card sec"><h2>Activity</h2>
+        <ul class="log">${r.events.map(e => `<li class="${esc(e.level)}"><time>${esc(when(e.at))}</time><span>${esc(e.text)}</span></li>`).join('')}</ul></section>`;
+    $('view').querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(r, +b.dataset.sid, b.dataset.act, b.dataset.what));
+    $('view').querySelector('[data-recheck]')?.addEventListener('click', async () => {
+      try { await api(`api/runs/${encodeURIComponent(r.id)}/recheck`, { method: 'POST' }); showRun(r.id); } catch (e) { notice(e.message); }
+    });
+    if (live) TIMER = setTimeout(() => location.hash === '#run=' + id && showRun(id), 5000);
+  }
+
+  function strip(s, title, detail, actions) {
+    const colour = { done: '#12805C', failed: '#B42318', stopped: '#B42318', running: '#0B34C8', skipped: '#6B7080' }[s.status] || '#C9CED9';
+    const mark = { done: '✓', failed: '!', stopped: '!', running: '↻', skipped: '–' }[s.status] || '';
+    return `<section class="card strip"><span class="dot" style="background:${colour}">${mark}</span>
+      <div style="flex:1;min-width:240px"><b>${title}</b><div class="muted">${detail}</div></div>${actions || ''}</section>`;
+  }
+
+  function stepActs(s, d) {
+    if (!ME.canEdit) return '';
+    const what = esc((d ? d.name + ': ' : '') + s.name);
+    if (s.status === 'failed') return `<div class="acts2"><button class="btn small" data-act="retry" data-sid="${s.id}" data-what="${what}">Retry</button>
+      <button class="btn small" data-act="skip" data-sid="${s.id}" data-what="${what}">Skip</button></div>`;
+    if (s.status === 'waiting_device') return `<div class="acts2"><button class="btn small" data-act="skip" data-sid="${s.id}" data-what="${what}">Delete without wiping</button></div>`;
+    if (s.status === 'waiting_user') return `<div class="acts2"><a class="btn small" href="https://app.orionsec.io/login" target="_blank" rel="noopener">Open Orion</a>
+      <button class="btn small primary" data-act="done" data-sid="${s.id}" data-what="${what}">Mark done</button></div>`;
+    return '';
+  }
+
+  function cell(s, d) {
+    if (!s) return '';
+    const icon = s.status === 'running' ? '<span class="spin">↻</span> ' : s.status === 'done' ? '✓ ' : '';
+    let detail = s.detail || '';
+    if (s.status === 'waiting_device') {
+      detail = `Sent ${when(s.sentAt)}.${s.late ? ' Not confirmed after 24 hours.' : ''}${s.pin ? ' Find My PIN: ' + s.pin + '.' : ''}${s.error ? ' Last check: ' + s.error : ''}`;
+    }
+    return `<div class="c c-${esc(s.status)}"><b>${icon}${esc(LABEL[s.status] || s.status)}</b><div>${esc(detail)}</div>${stepActs(s, d)}</div>`;
+  }
+
+  async function act(r, sid, action, what) {
+    let reason = '';
+    if (action === 'skip') {
+      const wipe = r.steps.find(s => s.id === sid)?.step === 'wipe';
+      reason = await cp.prompt({ title: wipe ? 'Delete without wiping?' : `Skip ${what}?`, danger: wipe,
+        message: wipe ? 'The device is deleted from Intune or Jamf without being wiped, so it keeps its data until someone resets it.'
+          : 'The run carries on as if this step were done. Say why: it goes in the log and on the Jira ticket.',
+        label: 'Why', confirm: wipe ? 'Delete without wiping' : 'Skip' });
+      if (reason === null) return;
+    }
+    try {
+      await api(`api/runs/${encodeURIComponent(r.id)}/steps/${sid}/${action}`, { method: 'POST', body: JSON.stringify({ reason }) });
+      showRun(r.id);
+    } catch (e) { notice(e.message); }
+  }
+
+  (async () => {
+    try {
+      ME = await api('api/me');
+      $('who').textContent = ME.name || ME.email;
+    } catch (e) { $('view').innerHTML = `<div class="card empty"><b>${esc(e.message)}</b></div>`; return; }
+    window.addEventListener('hashchange', route);
+    route();
+  })();
+})();
+</script>
+</body>
+</html>

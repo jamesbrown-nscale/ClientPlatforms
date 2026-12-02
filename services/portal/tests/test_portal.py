@@ -51,7 +51,7 @@ def add(c, email, tools=(), admin=False, password="a-good-password", level="edit
     return c.post("/api/users", headers=H, json={"email": email, "password": password, "roles": roles})
 
 
-TOOLS = ["devices", "notifications", "elevation", "changes", "restart", "packaging", "projects", "tasks", "all-users", "users", "users-ct", "org", "departments", "team", "kb"]
+TOOLS = ["devices", "notifications", "elevation", "changes", "restart", "retire", "packaging", "projects", "tasks", "all-users", "users", "users-ct", "org", "departments", "team", "kb"]
 
 
 def test_first_admin_and_sign_in(c):
@@ -478,3 +478,50 @@ def test_all_users_and_users_fte(tmp_path):
     con.commit()
     db_mod.DB(path)
     assert {r["id"]: r["levels"] for r in d.roles()}["u"]["all-users"] == "view"
+
+
+def test_jira_for_other_services(c, monkeypatch):
+    """/internal/jira/*: Device retirement (inventory) reads a ticket and posts to it through the portal's Jira
+    connection. Only with a token signed for internal:jira; never a person's, and never without Jira connected."""
+    import base64
+    import json as j
+    import httpx
+    from app import main
+
+    seen = []
+
+    def jira(req: httpx.Request):
+        assert req.headers.get("authorization") == "Basic " + base64.b64encode(b"it@nscale.com:good-token").decode()
+        seen.append((req.method, req.url.path, req.headers.get("x-atlassian-token"), req.content))
+        if req.url.path == "/rest/api/3/myself":
+            return httpx.Response(200, json={"displayName": "IT Bot"})
+        if req.url.path == "/rest/api/3/issue/ITSD-4821":
+            return httpx.Response(200, json={"fields": {"summary": "Leaver: Amy Chen", "status": {"name": "In progress"}}})
+        if req.url.path == "/rest/api/3/issue/ITSD-4821/comment":
+            return httpx.Response(201, json={"id": "10001"})
+        if req.url.path == "/rest/api/3/issue/ITSD-4821/attachments":
+            return httpx.Response(200, json=[{"id": "1"}])
+        return httpx.Response(404, json={"errorMessages": ["Issue does not exist or you do not have permission to see it."]})
+    monkeypatch.setattr(main, "jira_client", lambda: httpx.Client(transport=httpx.MockTransport(jira)))
+    svc = {"X-CP-Internal": access.issue("inventory@internal", "Inventory", "internal:jira")}
+    person = {"X-CP-User": access.issue("james.brown@nscale.com", "James", "retire", True)}
+    c.cookies.clear()
+    assert c.get("/internal/jira/issue/ITSD-4821", headers=svc).status_code == 422   # not connected yet
+    sign_in(c)
+    c.put("/api/integrations/jira", headers=H, json={"url": "nscale.atlassian.net", "email": "it@nscale.com", "token": "good-token"})
+    c.cookies.clear()
+    assert c.get("/internal/jira/issue/ITSD-4821").status_code == 403
+    assert c.get("/internal/jira/issue/ITSD-4821", headers=person).status_code == 403
+    wrong = {"X-CP-Internal": access.issue("inventory@internal", "Inventory", "retire")}
+    assert c.get("/internal/jira/issue/ITSD-4821", headers=wrong).status_code == 403
+    r = c.get("/internal/jira/issue/itsd-4821", headers=svc)
+    assert r.json() == {"key": "ITSD-4821", "summary": "Leaver: Amy Chen", "status": "In progress", "url": "https://nscale.atlassian.net/browse/ITSD-4821"}
+    assert "no ticket ITSD-9" in c.get("/internal/jira/issue/ITSD-9", headers=svc).json()["detail"]
+    assert c.get("/internal/jira/issue/not-a-key", headers=svc).status_code == 422
+    doc = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Retired"}]}]}
+    assert c.post("/internal/jira/issue/ITSD-4821/comment", headers=svc, json={"body": doc}).json() == {"id": "10001"}
+    assert j.loads(seen[-1][3]) == {"body": doc}
+    r = c.post("/internal/jira/issue/ITSD-4821/attachments", headers={**svc, "Content-Type": "text/csv", "X-File-Name": "RT-0001 log.csv"},
+               content=b"a,b\n1,2\n")
+    assert r.json() == {"ok": True}
+    assert seen[-1][2] == "no-check" and b'filename="RT-0001-log.csv"' in seen[-1][3] and b"a,b" in seen[-1][3]
