@@ -6,6 +6,7 @@
 <title>All Users · Nscale Client Platforms</title>
 <link rel="icon" href="static/nscale-icon.svg">
 <link rel="stylesheet" href="static/inventory.css">
+<script src="/static/dialog.js"></script>
 <script src="/static/nav.js" defer></script>
 <script src="static/colfilter.js"></script>
 <script src="static/csvdownload.js"></script>
@@ -40,7 +41,7 @@
       <div class="titlerow"><h1>All Users</h1><span id="stamp"></span></div>
       <p class="sub">Everyone on Users - FTE and Users - CT in one list. Click someone to open them on their own list, where they're edited, imported and matched to devices.</p>
     </div>
-    <div class="acts"><a class="btn" id="csvBtn" href="api/users.csv" download>Download CSV</a><button class="btn" id="importBtn" type="button">Import CSV</button></div>
+    <div class="acts"><a class="btn" id="csvBtn" href="api/users.csv" download>Download CSV</a><button class="btn" id="matchBtn" type="button" title="On Users - FTE and Users - CT: for users without a primary device, the one computer Jamf or Intune says is theirs">Match devices</button><button class="btn" id="importBtn" type="button">Import CSV</button></div>
   </div>
   <div class="notice" id="notice" hidden></div>
 
@@ -266,7 +267,7 @@ async function post(path, body) {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'nscale-admin' } });
   if (res.status === 401) throw new Error('Your sign-in has expired. Reload the page to sign in again.');
   const j = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error(`You can't import into ${LISTS[path.split('/')[1]]}: you need edit access to it.`);
+  if (res.status === 403) throw new Error(`You can't change ${LISTS[path.split('/')[1]]}: you need edit access to it.`);
   if (!res.ok) throw new Error(j.detail || `Error ${res.status}`);
   return j;
 }
@@ -377,6 +378,33 @@ $('drop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 
 ['dragenter', 'dragover'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
 $('drop').addEventListener('drop', e => readFile(e.dataTransfer.files[0]));
+/* Match devices: the same as the button on each list, run on Users - FTE then Users - CT (each with that
+   list's own access; a list you can't edit is skipped and said so). */
+$('matchBtn').onclick = async () => {
+  if (!(await cp.confirm({ title: 'Match primary devices?', message: 'On Users - FTE and Users - CT, users without a primary device get one from the devices Jamf or Intune says are theirs: the computer that checked in most recently. Their other devices show under More.', confirm: 'Match' }))) return;
+  const btn = $('matchBtn'); btn.disabled = true; btn.textContent = 'Matching…';
+  const done = [], skipped = [];
+  let total = 0, several = 0;
+  try {
+    for (const key of ['users', 'users-ct']) {
+      try {
+        const r = await post(`/${key}/api/match-devices`, {});
+        total += r.matched; several += r.several;
+        done.push(`${LISTS[key]}: ${r.matched.toLocaleString()}`);
+      } catch (e) {
+        if (/need edit access/.test(e.message)) skipped.push(LISTS[key]); else throw new Error(`${LISTS[key]}: ${e.message}`);
+      }
+    }
+    ALL = (await api('api/users')).items; draw();
+    const n = $('notice');
+    n.textContent = `${total.toLocaleString()} user${total === 1 ? '' : 's'} given a primary device${done.length ? ` (${done.join(', ')})` : ''}.`
+      + (several ? ` ${several} of them have more than one: the latest check-in is primary, and the others are under More.` : '')
+      + (skipped.length ? ` ${skipped.join(' and ')} skipped: you need edit access to ${skipped.length === 1 ? 'it' : 'them'}.` : '');
+    n.className = total ? 'notice ok' : 'notice info'; n.hidden = false;
+  } catch (e) { note(e.message); }
+  finally { btn.disabled = false; btn.textContent = 'Match devices'; }
+};
+
 $('imp').addEventListener('close', async () => { try { ALL = (await api('api/users')).items; draw(); } catch {} });
 
 let VIEW = [];   // who the table shows, in its order (for Download CSV)
