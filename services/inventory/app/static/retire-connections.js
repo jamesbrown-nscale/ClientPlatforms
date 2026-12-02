@@ -15,6 +15,13 @@
     okta: {
       title: 'Okta', does: 'Checks the leaver\'s account is suspended or deprovisioned, deletes their devices, and takes them out of a group',
       fields: [['url', 'Okta address', 'https://yourcompany.okta.com', 'text']], secret: ['secret', 'API token'],
+      where: 'an Okta API token does what the admin who made it can: give that admin a custom role with these (Security → Administrators → Roles)',
+      perms: [
+        ['<code>View users and their details</code>', 'Checks the leaver\'s account is suspended or deprovisioned, before anything changes and again before each change', ['Device retirement']],
+        ['<code>Manage devices</code>', 'Deactivates and deletes the leaver\'s Okta devices (Okta Verify)', ['Device retirement']],
+        ['<code>View groups and their details</code>', 'Finds the group to pick below', ['Device retirement']],
+        ['<code>Manage group membership</code>', 'Takes the leaver out of that group. Scope the role\'s resource set to just that group', ['Device retirement']],
+      ],
       help: `<ol><li>In the Okta admin console, go to <b>Security → API → Tokens → Create token</b>, signed in as an admin who can
         read users, manage devices, and manage the members of the group below (a custom admin role with those, or Super Admin).</li>
         <li>Paste the address and the token here. Okta tokens act as the admin who made them, and stop working if that admin is deactivated.</li>
@@ -23,6 +30,11 @@
     },
     crowdstrike: {
       title: 'CrowdStrike Falcon', does: 'Hides the host',
+      where: 'API scopes on the Falcon API client',
+      perms: [
+        ['<code>Hosts: Read</code>', 'Finds the host by serial number, or by name', ['Device retirement']],
+        ['<code>Hosts: Write</code>', 'Hides the host', ['Device retirement']],
+      ],
       fields: [['cloud', 'Cloud', '', 'select', [['', 'Pick one'], ['us-1', 'US-1'], ['us-2', 'US-2'], ['eu-1', 'EU-1'], ['us-gov-1', 'US-GOV-1']]],
                ['clientId', 'Client ID', '', 'text']], secret: SECRET,
       help: `<ol><li>In Falcon, <b>Support and resources → API clients and keys → Create API client</b>, with <b>Hosts: Read</b> and <b>Hosts: Write</b>.</li>
@@ -34,6 +46,12 @@
                ['ca', 'Canada (zohoone.ca)'],
                ['au', 'Australia (zoho.com.au)'], ['jp', 'Japan (zoho.jp)']]], ['clientId', 'Client ID', '1000.XXXXXXXX', 'text']],
       secret: SECRET, extra: ['refreshToken', 'Refresh token'],
+      where: 'scopes on the Zoho Self Client code the refresh token is made from (comma separated)',
+      perms: [
+        ['<code>PatchManagerPlusCloud.Common.READ</code>', 'Signs in and lists computers', ['Device retirement']],
+        ['<code>PatchManagerPlusCloud.SOM.READ</code>', 'Finds the leaver\'s computer by name', ['Device retirement']],
+        ['<code>PatchManagerPlusCloud.SOM.UPDATE</code>', 'Removes the computer from Patch Manager Plus', ['Device retirement']],
+      ],
       help: `<ol><li>In the Zoho API Console for your data centre (api-console.zoho.uk, .eu, .com …: the one you sign in to Patch Manager Plus through), make a <b>Self Client</b>.</li>
         <li>Under <b>Generate Code</b>, use the scopes <b>PatchManagerPlusCloud.Common.READ,PatchManagerPlusCloud.SOM.READ,PatchManagerPlusCloud.SOM.UPDATE</b>, then swap the code
         for a refresh token (POST /oauth/v2/token with grant_type=authorization_code).</li>
@@ -67,7 +85,29 @@
   .rx .gres { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .rx .gres button { text-align: left; background: #fff; border: 1px solid #E1EAF9; border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; }
   .rx .gres button:hover { border-color: #0F41F3; }
-  @media (max-width: 700px) { .rx .grid { grid-template-columns: 1fr; } }`;
+  @media (max-width: 700px) { .rx .grid { grid-template-columns: 1fr; } }
+  .rx .perms { margin: 16px 0 4px; border: 1px solid #E1EAF9; border-radius: 10px; overflow: hidden; max-width: 960px; }
+  .rx .perms h4 { margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 700; background: #F3F5FB; border-bottom: 1px solid #E1EAF9; }
+  .rx .perms h4 span { font-weight: 400; color: #3B404E; }
+  .rx .perms table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .rx .perms th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #3B404E; font-weight: 600; padding: 8px 14px; border-bottom: 1px solid #E1EAF9; }
+  .rx .perms td { padding: 8px 14px; border-bottom: 1px solid #EEF2FA; vertical-align: top; }
+  .rx .perms tr:last-child td { border-bottom: 0; }
+  .rx .perms td:first-child { font-weight: 600; white-space: nowrap; }
+  .rx .perms code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; font-weight: 500; }
+  .rx .perms .by { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: #E1EAF9; color: #0B34C8; white-space: nowrap; margin: 1px 4px 1px 0; }
+  .rx .perms .by.r { background: #FDECEC; color: #B42318; }
+  @media (max-width: 700px) { .rx .perms td:first-child { white-space: normal; } }`;
+
+  // The permissions a connection needs, what each is for and which tool uses it: [[name, why, [tools]], …]
+  function perms(list, where) {
+    if (!list || !list.length) return '';
+    const tag = t => `<span class="by${t === 'Device retirement' ? ' r' : ''}">${t}</span>`;
+    return `<div class="perms"><h4>Permissions it needs <span>· ${where}</span></h4><table>
+      <thead><tr><th>Permission</th><th>What it's for</th><th>Used by</th></tr></thead>
+      <tbody>${list.map(([p, why, by]) => `<tr><td>${p}</td><td>${why}</td><td>${(by || []).map(tag).join('')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
 
   async function api(path, opts = {}) {
     const res = await fetch(path, { ...opts, cache: 'no-store', credentials: 'same-origin',
@@ -109,6 +149,7 @@
         <input type="search" data-k="gq" placeholder="Search Okta groups" style="margin-top:10px" autocomplete="off"><div class="gres" data-gres></div></div>` : '';
     return `<section class="card" data-kind="${c.kind}">
       <div class="top"><span class="logo">${ICON}</span><div style="flex:1;min-width:0"><h2>${info.title} ${badge(c)}</h2><p class="sub">${info.does}.</p></div></div>
+      ${perms(info.perms, info.where)}
       ${NOTE[c.kind] && !NOTE[c.kind].ok ? '' : c.connected && c.lastError ? `<div class="status err"><b>Last check ${esc(when(c.lastCheck))}:</b> ${esc(c.lastError)}</div>`
         : c.connected && c.lastOk ? `<div class="status">Checked ${esc(when(c.lastOk))}. ${esc(c.lastNote)}</div>` : ''}
       <form autocomplete="off"><div class="grid">${info.fields.map(f => field(c, f)).join('')}${secretField(c, info.secret, c.hasSecret)}

@@ -17,6 +17,15 @@
   const INFO = {
     jamf: {
       title: 'Jamf Pro', reads: 'Macs, and iPhones and iPads',
+      where: 'on the API role (Settings → System → API roles and clients)',
+      perms: [
+        ['<code>Read Computers</code>', 'Reads every Mac for the Devices page; finds a Mac\'s erase in its command history', ['Devices', 'Device retirement']],
+        ['<code>Read Mobile Devices</code>', 'Reads every iPhone and iPad (without it they\'re left out, with a note)', ['Devices', 'Device retirement']],
+        ['<code>Send Computer Remote Wipe Command</code>', 'Erases a leaver\'s Mac', ['Device retirement']],
+        ['<code>Send Mobile Device Remote Wipe Command</code>', 'Erases a leaver\'s iPhone or iPad', ['Device retirement']],
+        ['<code>Delete Computers</code>', 'Deletes the Mac from Jamf once its erase is confirmed', ['Device retirement']],
+        ['<code>Delete Mobile Devices</code>', 'Deletes the iPhone or iPad once its erase is confirmed', ['Device retirement']],
+      ],
       fields: [['url', 'Jamf Pro address', 'https://yourcompany.jamfcloud.com', 'text'], ['clientId', 'Client ID', '', 'text']],
       help: `<ol>
         <li>In Jamf Pro, go to <b>Settings → System → API roles and clients</b>.</li>
@@ -28,6 +37,12 @@
     },
     intune: {
       title: 'Microsoft Intune', reads: 'Windows PCs, Macs and phones managed by Intune',
+      where: 'Microsoft Graph application permissions on the app registration, with admin consent',
+      perms: [
+        ['<code>DeviceManagementManagedDevices.Read.All</code>', 'Reads every managed device for the Devices page. Not needed if it has ReadWrite.All', ['Devices']],
+        ['<code>DeviceManagementManagedDevices.ReadWrite.All</code>', 'Reads devices, and deletes a leaver\'s device once its wipe is confirmed', ['Devices', 'Device retirement']],
+        ['<code>DeviceManagementManagedDevices.PrivilegedOperations.All</code>', 'Sends the wipe', ['Device retirement']],
+      ],
       fields: [['tenantId', 'Directory (tenant) ID', '00000000-0000-0000-0000-000000000000', 'text'], ['clientId', 'Application (client) ID', '', 'text']],
       help: `<ol>
         <li>In the <b>Microsoft Entra admin centre</b>, go to <b>App registrations → New registration</b> (e.g. "Client Platforms").</li>
@@ -64,7 +79,29 @@
   .cx .intro { color: #3B404E; margin: -4px 0 18px; }
   .cx h3.cxh { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #3B404E; margin: 6px 0 10px; }
   .cx h3.cxh ~ h3.cxh { margin-top: 30px; }
-  @media (max-width: 700px) { .cx .grid { grid-template-columns: 1fr; } }`;
+  @media (max-width: 700px) { .cx .grid { grid-template-columns: 1fr; } }
+  .cx .perms { margin: 16px 0 4px; border: 1px solid #E1EAF9; border-radius: 10px; overflow: hidden; max-width: 960px; }
+  .cx .perms h4 { margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 700; background: #F3F5FB; border-bottom: 1px solid #E1EAF9; }
+  .cx .perms h4 span { font-weight: 400; color: #3B404E; }
+  .cx .perms table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .cx .perms th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #3B404E; font-weight: 600; padding: 8px 14px; border-bottom: 1px solid #E1EAF9; }
+  .cx .perms td { padding: 8px 14px; border-bottom: 1px solid #EEF2FA; vertical-align: top; }
+  .cx .perms tr:last-child td { border-bottom: 0; }
+  .cx .perms td:first-child { font-weight: 600; white-space: nowrap; }
+  .cx .perms code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; font-weight: 500; }
+  .cx .perms .by { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: #E1EAF9; color: #0B34C8; white-space: nowrap; margin: 1px 4px 1px 0; }
+  .cx .perms .by.r { background: #FDECEC; color: #B42318; }
+  @media (max-width: 700px) { .cx .perms td:first-child { white-space: normal; } }`;
+
+  // The permissions a connection needs, what each is for and which tool uses it: [[name, why, [tools]], …]
+  function perms(list, where) {
+    if (!list || !list.length) return '';
+    const tag = t => `<span class="by${t === 'Device retirement' ? ' r' : ''}">${t}</span>`;
+    return `<div class="perms"><h4>Permissions it needs <span>· ${where}</span></h4><table>
+      <thead><tr><th>Permission</th><th>What it's for</th><th>Used by</th></tr></thead>
+      <tbody>${list.map(([p, why, by]) => `<tr><td>${p}</td><td>${why}</td><td>${(by || []).map(tag).join('')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
 
   async function api(path, opts = {}) {
     const res = await fetch(path, { ...opts, cache: 'no-store', credentials: 'same-origin',
@@ -103,6 +140,7 @@
       <div class="top"><span class="logo">${LOGO[c.kind]}</span><div style="flex:1;min-width:0">
         <h2>${info.title} ${badge(c)}</h2><p class="sub">Reads ${info.reads}.</p></div></div>
       ${NOTE[c.kind] && !NOTE[c.kind].ok ? '' : status(c)}
+      ${perms(info.perms, info.where)}
       <form autocomplete="off">
         <div class="grid">${fields}
           <div><label class="l" for="cx-${c.kind}-secret">Client secret</label>

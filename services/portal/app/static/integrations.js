@@ -34,7 +34,34 @@
   .cx .intro { color: #3B404E; margin: -4px 0 18px; }
   .cx h3.cxh { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #3B404E; margin: 6px 0 10px; }
   .cx h3.cxh ~ h3.cxh { margin-top: 30px; }
-  @media (max-width: 700px) { .cx .grid { grid-template-columns: 1fr; } }`;
+  @media (max-width: 700px) { .cx .grid { grid-template-columns: 1fr; } }
+  .cx .perms { margin: 16px 0 4px; border: 1px solid #E1EAF9; border-radius: 10px; overflow: hidden; max-width: 960px; }
+  .cx .perms h4 { margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 700; background: #F3F5FB; border-bottom: 1px solid #E1EAF9; }
+  .cx .perms h4 span { font-weight: 400; color: #3B404E; }
+  .cx .perms table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .cx .perms th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #3B404E; font-weight: 600; padding: 8px 14px; border-bottom: 1px solid #E1EAF9; }
+  .cx .perms td { padding: 8px 14px; border-bottom: 1px solid #EEF2FA; vertical-align: top; }
+  .cx .perms tr:last-child td { border-bottom: 0; }
+  .cx .perms td:first-child { font-weight: 600; white-space: nowrap; }
+  .cx .perms code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; font-weight: 500; }
+  .cx .perms .by { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: #E1EAF9; color: #0B34C8; white-space: nowrap; margin: 1px 4px 1px 0; }
+  .cx .perms .by.r { background: #FDECEC; color: #B42318; }
+  @media (max-width: 700px) { .cx .perms td:first-child { white-space: normal; } }`;
+
+  // The permissions a connection needs, what each is for and which tool uses it: [[name, why, [tools]], …]
+  function perms(list, where) {
+    if (!list || !list.length) return '';
+    const tag = t => `<span class="by${t === 'Device retirement' ? ' r' : ''}">${t}</span>`;
+    return `<div class="perms"><h4>Permissions it needs <span>· ${where}</span></h4><table>
+      <thead><tr><th>Permission</th><th>What it's for</th><th>Used by</th></tr></thead>
+      <tbody>${list.map(([p, why, by]) => `<tr><td>${p}</td><td>${why}</td><td>${(by || []).map(tag).join('')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  const JIRA_PERMS = [
+    ['<code>Browse Projects</code>', 'Reads a ticket: checks the key someone types, and shows its summary and status', ['Device retirement']],
+    ['<code>Add Comments</code>', 'Posts each run\'s progress to its ticket', ['Device retirement']],
+    ['<code>Create Attachments</code>', 'Attaches the run\'s full log (CSV) when it finishes', ['Device retirement']],
+  ];
+
 
   async function api(path, opts = {}) {
     const res = await fetch(path, { ...opts, cache: 'no-store', credentials: 'same-origin',
@@ -59,6 +86,7 @@
       <div class="top"><span class="logo">${LOGO.jira}</span><div style="flex:1;min-width:0">
         <h2>Jira ${st}</h2><p class="sub">Jira Cloud, signed in with an Atlassian account and an API token.</p></div></div>
       ${status}
+      ${perms(JIRA_PERMS, "project permissions for the account, in each project whose tickets it posts to (Project settings → Permissions). The API token can do what the account can")}
       <form autocomplete="off">
         <div class="grid">
           <div><label class="l" for="cx-jira-url">Jira address</label><input id="cx-jira-url" data-k="url" type="text" placeholder="https://yourcompany.atlassian.net" value="${esc(j.url)}" autocomplete="off" spellcheck="false"></div>
