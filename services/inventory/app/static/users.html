@@ -111,6 +111,7 @@
       <input type="search" id="f-devq" placeholder="Search devices by name, serial, model or person" aria-label="Search devices" style="margin-top:8px">
       <ul class="devlist" id="f-devlist" role="listbox" aria-label="Devices"></ul>
     </div>
+    <div id="p-kb" hidden><label class="l">Knowledge base</label><ul class="kblist" id="p-kblist"></ul></div>
     <div class="notice" id="p-notice" hidden style="margin:16px 0 0"></div>
     <button type="submit" hidden></button>
   </form>
@@ -473,6 +474,23 @@ function drawPick() {
   $('f-devlist').innerHTML = html;
 }
 
+/* Knowledge base articles linked to this person, their primary device, platform or department (only for
+   people who can use the knowledge base; anyone else gets a 403 and sees nothing). */
+async function kbFor(u) {
+  $('p-kb').hidden = true;
+  if (!u) return;
+  const d = u.primaryDevice && !u.primaryDevice.missing ? u.primaryDevice.name : '';
+  const q = new URLSearchParams({ user: u.email, device: d || '', platform: u.platform || '', department: u.department || '' });
+  try {
+    const r = await fetch('/kb/api/linked?' + q, { cache: 'no-store' });
+    if (!r.ok || OPEN !== u.email) return;
+    const { articles } = await r.json();
+    if (!articles.length) return;
+    $('p-kblist').innerHTML = articles.map(a => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a> <span class="muted">${esc(a.why.join(' · '))}</span></li>`).join('');
+    $('p-kb').hidden = false;
+  } catch { /* the knowledge base isn't reachable: leave it out */ }
+}
+
 async function openUser(email) {
   const u = email ? ALL.find(x => x.email === email) : null;
   if (email && !u) return;
@@ -496,6 +514,7 @@ async function openUser(email) {
   $('p-edit').hidden = !(u && can);
   $('p-notice').hidden = true;
   $('panel').hidden = $('scrim').hidden = false;
+  kbFor(u);
   history.replaceState(null, '', u ? '#' + encodeURIComponent(u.email) : location.pathname);
   (u ? $('p-close') : $('f-email')).focus();
   drawPicked(); drawPick();

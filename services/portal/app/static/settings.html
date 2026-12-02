@@ -769,6 +769,7 @@ const ADMIN_NOTE = {
   users: 'Its recycle bin (deleted users)',
   'users-ct': 'Its recycle bin (deleted users)',
   team: "Everyone's 1-2-1s, notes and feedback; adds and removes members; its recycle bin",
+  kb: 'Spaces and templates; deletes anyone\'s comments; its recycle bin',
 };
 
 async function loadRoles(selectId) {
@@ -856,7 +857,7 @@ $('resetForm').addEventListener('submit', async e => {
 });
 
 /* ---------- Recycle bin: each service keeps its own; this shows them together ---------- */
-const BIN_FROM = { people: 'People', projects: 'Projects', tasks: 'Team Planning', team: 'Client Platform Team', changes: 'Change management', users: 'Users' };
+const BIN_FROM = { people: 'People', projects: 'Projects', tasks: 'Team Planning', team: 'Client Platform Team', changes: 'Change management', users: 'Users', kb: 'Knowledge base' };
 let BIN_SOURCES = [], BIN = [];
 async function quiet(path) {   // a service you can't open is just left out
   try { const r = await fetch(path, { cache: 'no-store', headers: { 'X-Requested-With': 'nscale-admin' } }); return r.ok ? r.json() : null; } catch { return null; }
@@ -997,7 +998,7 @@ window.cpRefresh = async () => {
   const adminOf = id => (me.tools || []).some(t => t.id === id && t.level === 'admin');
   // Each tool's deletions are for its own admins ('' is this portal: deleted people, for whoever manages people).
   BIN_SOURCES = [...(can('people') && me.accounts ? [''] : []),
-                 ...['projects', 'tasks', 'team', 'changes', 'users'].filter(adminOf).map(t => '/' + t)];
+                 ...['projects', 'tasks', 'team', 'changes', 'users', 'kb'].filter(adminOf).map(t => '/' + t)];
   const available = [me.passwords && 'account', can('settings') && 'site', can('people') && me.accounts && 'people',
                      can('people') && me.accounts && 'permissions', changesAdmin && 'changes', (devicesAdmin || can('integrations')) && 'connections',
                      (can('settings') || ['notifications', 'elevation', 'restart'].some(adminOf)) && 'apps',

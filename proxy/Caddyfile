@@ -2,7 +2,7 @@
 #
 #   /notifications/*  IT Notifications      /elevation/*  admin elevation log
 #   /packaging/*      App Packaging        /restart/*        Restart Reminder      /projects/*   Projects      /tasks/*   Tasks      /team/*   Team
-#   /inbox/*          your notifications   /changes/*   Change management
+#   /inbox/*          your notifications   /changes/*   Change management   /kb/*   Knowledge base
 #   /devices/*        Devices (Jamf, Intune) /all-users/*   All Users   /users/*   Users - FTE   /users-ct/*   Users - CT   /org/*   Org chart   /departments/*   Departments
 #   everything else: the portal (home, sign-in, settings)
 #
@@ -113,6 +113,15 @@
 	@changes path /changes /changes/*
 	handle @changes {
 		import signed_in
+		import to projects
+	}
+	@kb path /kb /kb/*
+	handle @kb {
+		import signed_in
+		# Pasted pictures and attachments go up whole (25 MB each); a Confluence export can be bigger.
+		request_body {
+			max_size 200MB
+		}
 		import to projects
 	}
 	# Everyone's own notifications (any signed-in person; see the portal's EVERYONE).

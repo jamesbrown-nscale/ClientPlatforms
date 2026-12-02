@@ -7,6 +7,7 @@
 <link rel="icon" href="static/nscale-icon.svg">
 <script src="/static/dialog.js"></script>
 <script src="/static/nav.js" defer></script>
+<script src="static/kb-linked.js" defer></script>
 <style>
   :root {
     --bg: #FDFFF8; --text: #040E27; --text2: #3B404E; --primary: #0F41F3; --primary-hover: #0B34C8;
@@ -521,6 +522,7 @@ function renderDashboard() {
   $('pmain').innerHTML = `
     <div class="row" style="margin-bottom:4px"><h1>${esc(P.name)}</h1>${chip(P.status)}<span class="sp"></span><a class="btn" href="api/projects/${esc(P.id)}/export.xlsx" download>Export to Excel</a>${canEdit() ? '<button class="btn primary" id="importBtn">Import</button>' : ''}</div>
     <p class="sub">${esc(P.description || '')}</p>
+    <div id="pKb"></div>
     <div class="tiles">
       ${tile('Overall RAG', s.status.overallRag ? `<span class="dot ${esc(s.status.overallRag)}"></span> ${esc(s.status.overallRag)}` : '—',
              s.status.periodEnding ? 'Week ending ' + esc(fmtDate(s.status.periodEnding)) : 'No status report yet', link('statusReports'))}
@@ -552,6 +554,7 @@ function renderDashboard() {
         <p class="muted" id="pdRO" hidden>Only project owners can change these.</p>
       </div>
     </div>`;
+  window.kbLinked?.('project', P.id, $('pKb'));
   $('pdName').value = P.name; $('pdDesc').value = P.description || ''; $('pdStatus').value = P.status;
   $('pdCur').value = P.currency || 'GBP'; $('pdBudget').value = P.approvedBudget ?? '';
   if ($('importBtn')) $('importBtn').onclick = () => importDialog(true);

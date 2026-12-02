@@ -52,6 +52,8 @@ TOOLS = [   # every tool on the site; the id is its path (/notifications/ etc.) 
      "about": "Every department, its divisions and the people in each, from Users."},
     {"id": "team", "group": "People", "name": "Client Platform Team", "icon": "team", "url": "/team/",
      "about": "Who's on the team, their roles and responsibilities, projects and activity, 1-2-1s and feedback."},
+    {"id": "kb", "group": "Knowledge", "name": "Knowledge base", "icon": "book", "url": "/kb/",
+     "about": "How-tos, runbooks and guides with pictures, tables and code: search them, link them to people and devices, keep them reviewed."},
 ]
 LEGACY_URLS = {"org": ("/users/org", "/users/org/"), "departments": ("/users/departments", "/users/departments/")}
 TOOL_IDS = [t["id"] for t in TOOLS if not t.get("uses")]   # the ones with an access entry

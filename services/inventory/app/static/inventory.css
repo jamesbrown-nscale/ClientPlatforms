@@ -244,3 +244,9 @@ th button.flt svg { width: 13px; height: 13px; display: block; }
 .fpop label { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer; }
 .fpop label:hover { background: var(--grey-fill); }
 .fpop label .c { margin-left: auto; color: var(--text2); font-size: 12px; }
+
+/* Knowledge base articles in a user's panel */
+.kblist { list-style: none; margin: 4px 0 0; padding: 0; }
+.kblist li { padding: 5px 0; border-bottom: 1px solid var(--surface); font-size: 13px; }
+.kblist li:last-child { border-bottom: 0; }
+.kblist a { font-weight: 600; text-decoration: none; }

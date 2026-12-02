@@ -8,6 +8,7 @@
 <script src="/static/dialog.js"></script>
 <script src="/static/mention.js"></script>
 <script src="/static/nav.js" defer></script>
+<script src="static/kb-linked.js" defer></script>
 <style>
   :root {
     --bg: #FDFFF8; --text: #040E27; --text2: #3B404E; --muted: #6B7080; --primary: #0F41F3; --primary-hover: #0B34C8;
@@ -902,8 +903,9 @@ function drawDetail() {
     ${t.progress != null && t.status !== 'Done' ? `<div class="muted">Progress ${t.progress}%</div><div class="bigbar"><i style="width:${t.progress}%"></i></div>` : ''}
     <div id="dNotice" class="notice" hidden></div>
     ${jobsSection(t)}
-    ${activityButton(t)}`;
+    ${activityButton(t)}<div id="dKb"></div>`;
   wireDetail();
+  window.kbLinked?.('plan', t.id, $('dKb'));
 }
 
 function defaultAsk() {

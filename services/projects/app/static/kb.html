@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge base · Nscale Client Platforms</title>
+<link rel="icon" href="static/nscale-icon.svg">
+<script src="/static/dialog.js"></script>
+<script src="/static/nav.js" defer></script>
+<script src="static/kb-editor.js" defer></script>
+<style>
+  :root {
+    --bg: #FDFFF8; --text: #040E27; --text2: #3B404E; --muted: #6B7080; --primary: #0F41F3; --primary-hover: #0B34C8;
+    --border: #C1CFF7; --surface: #E1EAF9; --page: #F3F5FB; --soft: #F7F9FE; --line: #E4E8F2;
+    --ok-fill: #D6FAEE; --ok: #067647; --err-fill: #FDECEC; --err: #B42318; --warn-fill: #FFF1D6; --warn: #8A5300;
+    --tip-fill: #E8F7EF; --info-fill: #EAF0FF; --grey-fill: #ECEEF3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--primary); }
+  [hidden] { display: none !important; }
+  header.top { background: var(--bg); border-bottom: 1px solid var(--surface); }
+  .bar { padding: 0 24px; display: flex; align-items: center; gap: 16px; height: 64px; }
+  .bar img { height: 16px; display: block; }
+  .bar .app { color: var(--text2); border-left: 1px solid var(--border); padding-left: 16px; font-weight: 600; }
+  .who { margin-left: auto; color: var(--text2); font-size: 12.5px; white-space: nowrap; }
+  .who a { color: inherit; }
+  main { padding: 20px 24px; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .card { background: var(--bg); border: 1px solid var(--surface); border-radius: 12px; }
+  .btn { height: 34px; border-radius: 8px; padding: 0 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; white-space: nowrap;
+         display: inline-flex; align-items: center; gap: 6px; font-weight: 500; text-decoration: none; color: var(--text); }
+  .btn:hover { background: var(--surface); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--primary-hover); }
+  .btn.danger { color: var(--err); border-color: #F7B4B4; }
+  .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+  .btn svg, .ib svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .ib { width: 28px; height: 28px; border: 0; background: none; border-radius: 6px; display: inline-grid; place-items: center; cursor: pointer; color: var(--text2); padding: 0; }
+  .ib:hover { background: var(--surface); color: var(--primary); }
+  .muted { color: var(--text2); font-size: 12.5px; }
+  .empty { color: var(--text2); text-align: center; padding: 36px 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 11px; background: var(--grey-fill); color: var(--text2); white-space: nowrap; }
+  .chip.draft { background: var(--warn-fill); color: var(--warn); }
+  .chip.stale { background: var(--err-fill); color: var(--err); }
+  .chip.tag { background: var(--info-fill); color: #1F3C9A; font-weight: 500; text-decoration: none; }
+  .notice { background: var(--err-fill); color: var(--err); border-radius: 8px; padding: 10px 12px; }
+  input[type=text], input[type=search], input[type=email], input[type=date], select, textarea { height: 34px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; background: #fff; }
+  textarea { height: auto; padding: 8px 10px; width: 100%; resize: vertical; }
+  label.f { display: block; font-weight: 600; font-size: 12.5px; margin: 12px 0 4px; }
+
+  /* Sidebar */
+  aside.side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; padding: 12px; }
+  .side .search { width: 100%; }
+  .side .nav { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 600; cursor: pointer; }
+  .side .nav:hover, .side .nav.on { background: var(--surface); }
+  .side .nav svg { width: 16px; height: 16px; color: var(--text2); }
+  .side h3 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin: 16px 8px 6px; display: flex; align-items: center; }
+  .space { margin-bottom: 2px; }
+  .space > .sh { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 2px; border-radius: 8px; }
+  .space > .sh:hover { background: var(--soft); }
+  .space > .sh a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; font-weight: 600; display: flex; gap: 6px; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .space > .sh a.on { color: var(--primary); }
+  .side svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .side .tw svg { width: 12px; height: 12px; }
+  .space > .sh .tw[aria-expanded=true] svg { transform: rotate(90deg); }
+  .space > .sh .n { font-size: 11px; color: var(--muted); }
+  .space > .sh .ib { width: 22px; height: 22px; opacity: 0; }
+  .space > .sh:hover .ib, .space > .sh .ib:focus, .space > .sh .ib.tw { opacity: 1; }
+  .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree ul { padding-left: 14px; }
+  .tree .row { display: flex; align-items: center; gap: 2px; border-radius: 6px; position: relative; }
+  .tree .row:hover { background: var(--soft); }
+  .tree .row.on { background: var(--surface); }
+  .tree .row a { flex: 1; min-width: 0; padding: 4px 4px; color: var(--text); text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  .tree .row.unpub a { color: var(--muted); font-style: italic; }
+  .tree .tw { width: 18px; height: 18px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; }
+  .tree .tw svg { width: 12px; height: 12px; transition: transform .12s; }
+  .tree .tw[aria-expanded=true] svg { transform: rotate(90deg); }
+  .tree .tw.none { visibility: hidden; }
+  .tree .row .add { opacity: 0; width: 20px; height: 20px; }
+  .tree .row:hover .add { opacity: 1; }
+  .tree .row.drop-in { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .tree .row.drop-before::before, .tree .row.drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--primary); }
+  .tree .row.drop-before::before { top: -1px; } .tree .row.drop-after::after { bottom: -1px; }
+
+  /* Content */
+  .view { padding: 24px 28px; min-height: 60vh; }
+  .crumbs { font-size: 12.5px; color: var(--text2); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
+  .crumbs a { color: var(--text2); text-decoration: none; } .crumbs a:hover { color: var(--primary); text-decoration: underline; }
+  .ahead { display: flex; gap: 12px; align-items: flex-start; }
+  .ahead h1 { font-size: 28px; line-height: 1.2; margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--text2); font-size: 12.5px; margin: 10px 0 0; }
+  .banner { display: flex; gap: 10px; align-items: center; background: var(--warn-fill); color: var(--warn); border-radius: 10px; padding: 10px 14px; margin: 14px 0 0; flex-wrap: wrap; }
+  .banner.stale { background: var(--err-fill); color: var(--err); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 32px; margin-top: 18px; }
+  .layout.no-toc { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: sticky; top: 16px; font-size: 13px; border-left: 2px solid var(--line); padding-left: 12px; align-self: start; }
+  .toc b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin-bottom: 6px; }
+  .toc a { display: block; color: var(--text2); text-decoration: none; padding: 3px 0; line-height: 1.35; }
+  .toc a:hover { color: var(--primary); }
+  .toc a.l3 { padding-left: 12px; font-size: 12.5px; } .toc a.l4 { padding-left: 24px; font-size: 12px; }
+  .more-menu { position: absolute; z-index: 50; background: #FDFFF8; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(4,14,39,.18); padding: 4px; min-width: 220px; }
+  .more-menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+  .more-menu button:hover, .more-menu button:focus { background: var(--surface); outline: none; }
+  .more-menu button.danger { color: var(--err); }
+  .sect { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .sect h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  .acard { display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-decoration: none; color: var(--text); }
+  .acard:hover { border-color: var(--border); box-shadow: 0 2px 10px rgba(4,14,39,.06); }
+  .acard b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acard .muted { display: block; margin-top: 2px; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .links .chip { background: var(--soft); border: 1px solid var(--line); font-weight: 500; color: var(--text); }
+  .links .chip button { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 0 0 2px; }
+  .fb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fb .btn[aria-pressed=true] { background: var(--surface); border-color: var(--primary); color: var(--primary); }
+  .cmt { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .av { width: 30px; height: 30px; border-radius: 50%; background: var(--surface); color: var(--primary); display: grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .cmt .b { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* Article body: the same in reading and editing */
+  .kb-body { font-size: 15px; line-height: 1.65; color: var(--text); overflow-wrap: anywhere; outline: none; }
+  .kb-body > :first-child { margin-top: 0; }
+  .kb-body h1 { font-size: 24px; margin: 28px 0 10px; } .kb-body h2 { font-size: 20px; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .kb-body h3 { font-size: 17px; margin: 22px 0 6px; } .kb-body h4 { font-size: 15px; margin: 18px 0 4px; }
+  .kb-body p { margin: 0 0 10px; }
+  .kb-body ul, .kb-body ol { padding-left: 26px; margin: 0 0 10px; }
+  .kb-body li > p { margin: 0 0 4px; }
+  .kb-body blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 3px solid var(--border); color: var(--text2); }
+  .kb-body hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+  .kb-body code { background: var(--grey-fill); border-radius: 4px; padding: 1px 5px; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .kb-body pre { position: relative; background: #0B1B3F; color: #E6EDF7; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; overflow: auto; }
+  .kb-body pre code { background: none; padding: 0; color: inherit; font-size: 13px; line-height: 1.55; white-space: pre; }
+  .kb-body pre .copy { position: absolute; top: 6px; right: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #E6EDF7; border-radius: 6px; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  .kb-body pre .copy:hover { background: rgba(255,255,255,.18); }
+  .kb-body pre .lang { position: absolute; bottom: 4px; right: 10px; font-size: 10.5px; color: rgba(230,237,247,.5); }
+  .hljs-comment, .hljs-quote { color: #8A99B8; font-style: italic; } .hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: #8DB4FF; }
+  .hljs-string, .hljs-attr, .hljs-symbol { color: #9EE6C2; } .hljs-number, .hljs-literal { color: #FFC98A; } .hljs-variable, .hljs-template-variable { color: #F5A3C7; }
+  .hljs-title, .hljs-section, .hljs-name { color: #FFE08A; } .hljs-meta { color: #B8A8FF; }
+  .kb-body mark { background: #FFF1A8; border-radius: 2px; padding: 0 1px; }
+  .kb-body table { border-collapse: collapse; margin: 0 0 14px; width: 100%; table-layout: auto; }
+  .kb-body th, .kb-body td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; min-width: 60px; position: relative; }
+  .kb-body th { background: var(--soft); text-align: left; font-weight: 600; }
+  .kb-body td > p:last-child, .kb-body th > p:last-child { margin: 0; }
+  .kb-body .selectedCell::after { content: ""; position: absolute; inset: 0; background: rgba(15,65,243,.12); pointer-events: none; }
+  .kb-body ul[data-type=taskList] { list-style: none; padding-left: 4px; }
+  .kb-body ul[data-type=taskList] li { display: flex; gap: 8px; align-items: flex-start; }
+  .kb-body ul[data-type=taskList] li > label { margin-top: 3px; }
+  .kb-body ul[data-type=taskList] li > div { flex: 1; }
+  .kb-body ul[data-type=taskList] li[data-checked=true] > div { color: var(--muted); text-decoration: line-through; }
+  .kb-body figure.kb-img { margin: 8px auto 16px; max-width: 100%; position: relative; }
+  .kb-body figure.kb-img[data-align=left] { margin-left: 0; } .kb-body figure.kb-img[data-align=right] { margin-right: 0; }
+  .kb-body figure.kb-img img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
+  .kb-body figure.kb-img figcaption { font-size: 12.5px; color: var(--text2); text-align: center; margin-top: 6px; }
+  .kb-body figure.kb-img figcaption:empty { display: none; }
+  .kb-callout { border-radius: 10px; padding: 10px 14px 10px 40px; margin: 0 0 12px; position: relative; border: 1px solid; }
+  .kb-callout::before { position: absolute; left: 13px; top: 10px; font-weight: 800; font-size: 14px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; }
+  .kb-callout > :last-child, .kb-callout > div > :last-child { margin-bottom: 0; }
+  .kb-callout[data-kind=info] { background: var(--info-fill); border-color: #C9D6FF; } .kb-callout[data-kind=info]::before { content: "i"; background: #0F41F3; }
+  .kb-callout[data-kind=tip] { background: var(--tip-fill); border-color: #B5E6CB; } .kb-callout[data-kind=tip]::before { content: "✓"; background: #067647; }
+  .kb-callout[data-kind=warning] { background: var(--warn-fill); border-color: #F5DDA8; } .kb-callout[data-kind=warning]::before { content: "!"; background: #B54708; }
+  .kb-callout[data-kind=danger] { background: var(--err-fill); border-color: #F7C1C1; } .kb-callout[data-kind=danger]::before { content: "×"; background: #B42318; }
+  .kb-file { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; text-decoration: none; font-size: 13px; color: var(--text); }
+  .kb-file::before { content: ""; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E") center/contain no-repeat; color: var(--primary); }
+  .kb-file:hover { border-color: var(--primary); }
+
+  /* Editor */
+  .edhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .edhead .title { flex: 1; min-width: 240px; font-size: 26px; font-weight: 700; border: 0; background: none; height: auto; padding: 4px 0; outline: none; }
+  .saved { font-size: 12.5px; color: var(--text2); white-space: nowrap; }
+  .saved.err { color: var(--err); }
+  .tbwrap { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 8px 0; margin: 8px 0 0; border-bottom: 1px solid var(--line); }
+  .kbtb { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+  .kb-tb { width: 30px; height: 30px; border: 0; background: none; border-radius: 6px; cursor: pointer; display: grid; place-items: center; color: var(--text2); padding: 0; }
+  .kb-tb svg { width: 17px; height: 17px; }
+  .kb-tb:hover { background: var(--surface); color: var(--text); }
+  .kb-tb[aria-pressed=true] { background: var(--surface); color: var(--primary); }
+  .kb-tb:disabled { opacity: .35; cursor: default; background: none; }
+  .kb-tbsel { height: 30px; font-size: 12.5px; padding: 0 6px; border-color: var(--line); }
+  .kb-tbt { height: 26px; border: 1px solid var(--line); background: #fff; border-radius: 6px; font-size: 12px; padding: 0 8px; cursor: pointer; margin: 0 1px; }
+  .kb-tbt:hover { background: var(--surface); } .kb-tbt.danger { color: var(--err); }
+  .kb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .kb-ctx { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+  .edgrid { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; margin-top: 14px; }
+  .edpane { min-height: 50vh; }
+  .kb-editing { min-height: 50vh; padding: 6px 2px 80px; }
+  .kb-editing p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
+  .kb-editing figure.kb-img { outline: none; }
+  .kb-editing figure.kb-img.ProseMirror-selectednode img { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .kb-editing figure.kb-img figcaption { min-height: 1.4em; } .kb-editing figure.kb-img figcaption:empty { display: block; }
+  .kb-editing figure.kb-img figcaption.empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+  .kb-editing figure.kb-img img { cursor: default; }
+  .kb-resize { position: absolute; right: -6px; bottom: 28px; width: 14px; height: 14px; border-radius: 4px; background: var(--primary); border: 2px solid #fff; cursor: nwse-resize; opacity: 0; }
+  .kb-imgbar { position: absolute; top: 6px; left: 6px; display: flex; gap: 2px; background: rgba(11,27,63,.85); border-radius: 8px; padding: 3px; opacity: 0; transition: opacity .12s; }
+  .kb-imgbar button { border: 0; background: none; color: #fff; font-size: 11.5px; padding: 3px 7px; border-radius: 5px; cursor: pointer; }
+  .kb-imgbar button:hover { background: rgba(255,255,255,.18); }
+  .kb-editing figure.kb-img:hover .kb-resize, .kb-editing figure.kb-img:hover .kb-imgbar, .kb-editing figure.kb-img.ProseMirror-selectednode .kb-resize, .kb-editing figure.kb-img.ProseMirror-selectednode .kb-imgbar { opacity: 1; }
+  .kb-calloutkind { position: absolute; right: 8px; top: 6px; height: 24px; font-size: 11.5px; padding: 0 4px; border-color: transparent; background: rgba(255,255,255,.7); }
+  .kb-editing .kb-callout { padding-right: 100px; }
+  .kb-uploading { cursor: progress; }
+  .kb-editing a { cursor: text; }
+  .kb-slash { position: absolute; z-index: 100; background: #FDFFF8; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(4,14,39,.18); padding: 4px; width: 220px; max-height: 300px; overflow: auto; }
+  .kb-slash button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+  .kb-slash button[aria-selected=true], .kb-slash button:hover { background: var(--surface); }
+  .kb-slash-none { padding: 6px 10px; color: var(--muted); font-size: 13px; }
+  .edside .box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fff; margin-bottom: 12px; }
+  .edside .box h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text2); margin: 0 0 8px; }
+  .edside input, .edside select { width: 100%; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+  .tags .chip button { border: 0; background: none; cursor: pointer; padding: 0; color: inherit; }
+
+  /* Home, lists, search */
+  .hero { text-align: center; padding: 18px 0 8px; }
+  .hero h1 { font-size: 26px; margin: 0 0 4px; }
+  .hero input { width: min(560px, 100%); height: 44px; font-size: 15px; border-radius: 12px; padding: 0 16px; margin-top: 12px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 22px; }
+  .panel { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  .alist { list-style: none; padding: 0; margin: 0; }
+  .alist li { padding: 7px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
+  .alist li:last-child { border-bottom: 0; }
+  .alist a { color: var(--text); text-decoration: none; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .alist a:hover { color: var(--primary); }
+  .spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .res { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .res a.t { font-size: 16px; font-weight: 600; text-decoration: none; }
+  .res .snip { color: var(--text2); margin-top: 4px; }
+  .res .snip mark { background: #FFF1A8; color: var(--text); }
+
+  /* Dialogs */
+  dialog.kd { border: 0; padding: 0; border-radius: 14px; width: min(560px, calc(100vw - 32px)); background: #FDFFF8; color: var(--text); box-shadow: 0 24px 64px rgba(4,14,39,.28); }
+  dialog.kd::backdrop { background: rgba(4,14,39,.45); }
+  dialog.kd form { padding: 20px 22px; }
+  dialog.kd h2 { margin: 0 0 6px; font-size: 18px; }
+  dialog.kd .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  dialog.kd.wide { width: min(980px, calc(100vw - 32px)); }
+  .pick { display: grid; gap: 8px; margin-top: 12px; max-height: 50vh; overflow: auto; }
+  .pick label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
+  .pick label:has(input:checked) { border-color: var(--primary); background: #F5F8FF; }
+  .pick input { margin-top: 3px; accent-color: var(--primary); }
+  .sugg { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; max-height: 200px; overflow: auto; }
+  .sugg li button { display: block; width: 100%; text-align: left; border: 0; background: #fff; padding: 7px 10px; cursor: pointer; }
+  .sugg li button:hover { background: var(--surface); }
+  .vers { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; margin-top: 12px; min-height: 50vh; }
+  .vlist { border-right: 1px solid var(--line); padding-right: 12px; max-height: 65vh; overflow: auto; }
+  .vlist label { display: block; padding: 8px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; }
+  .vlist label:hover { background: var(--soft); }
+  .vlist label:has(input:checked) { border-color: var(--border); background: #F5F8FF; }
+  .vlist input { accent-color: var(--primary); margin-right: 6px; }
+  .diff { max-height: 65vh; overflow: auto; }
+  .diff .blk { padding: 4px 8px; border-radius: 6px; margin-bottom: 4px; white-space: pre-wrap; }
+  .diff .blk.add { background: #E8F7EF; } .diff .blk.del { background: #FDECEC; text-decoration: line-through; color: #7A1A12; }
+  .diff ins { background: #C9F0DA; text-decoration: none; } .diff del { background: #F9CFCF; color: #7A1A12; }
+  .lightbox { position: fixed; inset: 0; z-index: 200; background: rgba(4,14,39,.85); display: grid; place-items: center; cursor: zoom-out; padding: 24px; }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; }
+
+  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .toc { display: none; } .edgrid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px; } aside.side { position: static; max-height: none; } .view { padding: 16px; } }
+  @media print {
+    header.top, aside.side, .acts, .toc, .sect.noprint, .banner, #cpNav, .cp-nav, nav { display: none !important; }
+    body { background: #fff; } main { display: block; padding: 0; } .card { border: 0; } .view { padding: 0; }
+    .layout { display: block; } .kb-body pre { white-space: pre-wrap; } .kb-body pre .copy { display: none; }
+    .kb-body figure.kb-img img { cursor: default; } a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 11px; color: #555; }
+  }
+</style>
+</head>
+<body>
+<header class="top"><div class="bar">
+  <img src="static/nscale-wordmark.svg" alt="Nscale"><span class="app">Knowledge base</span>
+  <div class="who"><span id="who"></span> · <a href="/logout">Sign out</a></div>
+</div></header>
+<main>
+  <aside class="card side" aria-label="Knowledge base">
+    <input type="search" class="search" id="q" placeholder="Search the knowledge base" aria-label="Search the knowledge base">
+    <div style="margin-top:8px">
+      <a class="nav" href="#/" id="navHome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Home</a>
+    </div>
+    <h3><span style="flex:1">Spaces</span><button class="ib" id="addSpace" title="New space" aria-label="New space" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></h3>
+    <div id="spaces"><div class="muted" style="padding:8px">Loading…</div></div>
+    <div id="sideTools" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+      <a class="nav" href="#/templates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>Templates</a>
+      <a class="nav" id="importNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Import Word or Confluence</a>
+    </div>
+  </aside>
+  <section class="card view" id="view" aria-live="polite"><div class="empty">Loading…</div></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const I = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const ICON = {
+  plus: I('<path d="M12 5v14M5 12h14"/>'), more: I('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
+  edit: I('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), hist: I('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
+  print: I('<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
+  link: I('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
+  chev: I('<path d="m9 18 6-6-6-6"/>'), up: I('<path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.3l-1.4 8a2 2 0 0 1-2 1.7H7V10l4-8a3 3 0 0 1 3 3.9z"/>'),
+  down: I('<path d="M17 14V2M9 18.1 10 14H4.2a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.6 2H17v12l-4 8a3 3 0 0 1-3-3.9z"/>'),
+  book: I('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'),
+};
+const SPACE_ICONS = { book: ICON.book, laptop: I('<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>'), users: I('<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7"/>'),
+  shield: I('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'), runbook: I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
+  network: I('<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/>'),
+  key: I('<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>'), cloud: I('<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/>') };
+
+let ME = null, SPACES = [], TREE = {}, OPEN_SPACE = null, ROUTE = {}, ED = null, SAVE = null, CUR = null;
+let OPEN = new Set();
+try { OPEN = new Set(JSON.parse(localStorage.getItem('kb.open') || '[]')); } catch {}
+const keepOpen = () => { try { localStorage.setItem('kb.open', JSON.stringify([...OPEN])); } catch {} };
+
+async function api(path, opts = {}) {
+  const res = await fetch('api/' + path, { ...opts, cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'nscale-admin', ...(opts.headers || {}) } });
+  if (res.status === 401) { location.reload(); throw new Error('Signed out'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const d = data.detail; const e = new Error(Array.isArray(d) ? d.map(x => x.msg).join('; ') : (d || res.statusText)); e.status = res.status; throw e; }
+  return data;
+}
+const send = (p, body, method = 'POST') => api(p, { method, body: JSON.stringify(body ?? {}) });
+const when = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+const whenTime = iso => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const day = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const initials = n => (n || '?').split(/[\s.@]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
+const human = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+const view = () => $('view');
+const fail = (x) => cp.alert({ title: 'That didn\'t work', message: x.message || String(x) });
+
+/* ---------- Routing: #/  #/s/<space>  #/a/<id>  #/a/<id>/edit  #/a/<id>/history  #/search?q=  #/templates ---------- */
+function parseRoute() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [path, qs] = h.split('?');
+  const p = path.split('/').filter(Boolean);
+  return { kind: p[0] || 'home', id: p[1] || '', sub: p[2] || '', q: new URLSearchParams(qs || '').get('q') || '' };
+}
+async function route() {
+  if (ED && !(await leaveEditor())) { history.replaceState(null, '', ROUTE.hash); return; }
+  ROUTE = { ...parseRoute(), hash: location.hash || '#/' };
+  document.querySelectorAll('.tree .row.on, .space .sh a.on, .side .nav.on').forEach(x => x.classList.remove('on'));
+  const r = ROUTE;
+  try {
+    if (r.kind === 'a' && r.sub === 'edit') await showEditor(r.id);
+    else if (r.kind === 'a' && r.sub === 'history') await showHistory(r.id);
+    else if (r.kind === 'a') await showArticle(r.id);
+    else if (r.kind === 's') await showSpace(r.id);
+    else if (r.kind === 'search') await showSearch(r.q);
+    else if (r.kind === 'templates') await showTemplates();
+    else { $('navHome').classList.add('on'); await showHome(); }
+  } catch (x) {
+    view().innerHTML = `<div class="empty"><b>${x.status === 404 ? 'Not found' : 'Something went wrong'}</b><br>${esc(x.message)}<br><br><a class="btn" href="#/">Knowledge base home</a></div>`;
+  }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- Sidebar ---------- */
+async function loadSpaces() {
+  SPACES = (await api('spaces')).spaces;
+  drawSpaces();
+}
+function drawSpaces() {
+  $('spaces').innerHTML = SPACES.length ? SPACES.map(s => `<div class="space" data-space="${esc(s.id)}">
+      <div class="sh"><button class="ib tw" data-tog="${esc(s.id)}" aria-expanded="${OPEN.has('s:' + s.id)}" aria-label="Show ${esc(s.name)}'s articles" style="width:20px;height:20px">${ICON.chev}</button>
+        <a href="#/s/${esc(s.id)}" class="${OPEN_SPACE === s.id && ROUTE.kind === 's' ? 'on' : ''}">${SPACE_ICONS[s.icon] || ICON.book}<span style="overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</span></a>
+        <span class="n">${s.articles}</span>
+        ${ME.canEdit ? `<button class="ib" data-new="${esc(s.id)}" title="New article in ${esc(s.name)}" aria-label="New article in ${esc(s.name)}">${ICON.plus}</button>` : ''}
+        ${ME.admin ? `<button class="ib" data-smenu="${esc(s.id)}" title="Space options" aria-label="${esc(s.name)} options">${ICON.more}</button>` : ''}</div>
+      <ul class="tree" data-tree="${esc(s.id)}" ${OPEN.has('s:' + s.id) ? '' : 'hidden'}></ul></div>`).join('')
+    : `<div class="muted" style="padding:6px 8px">${ME.admin ? 'No spaces yet. Add one with +.' : 'Nothing here yet.'}</div>`;
+  SPACES.forEach(s => { if (OPEN.has('s:' + s.id)) loadTree(s.id); });
+  document.querySelectorAll('.tree .tw svg, .sh .tw svg').forEach(x => x.style.width = x.style.height = '12px');
+}
+async function loadTree(sid, force) {
+  if (!TREE[sid] || force) TREE[sid] = (await api('tree?space=' + encodeURIComponent(sid))).articles;
+  drawTree(sid);
+}
+function drawTree(sid) {
+  const ul = document.querySelector(`ul[data-tree="${CSS.escape(sid)}"]`);
+  if (!ul) return;
+  const list = TREE[sid] || [];
+  const kids = p => list.filter(a => (a.parentId || null) === p).sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
+  const cur = ROUTE.kind === 'a' ? ROUTE.id : '';
+  const row = a => {
+    const ch = kids(a.id), open = OPEN.has(a.id);
+    return `<li data-id="${esc(a.id)}"><div class="row ${a.id === cur ? 'on' : ''} ${a.published ? '' : 'unpub'}" draggable="${ME.canEdit}" data-row="${esc(a.id)}">
+      <button class="tw ${ch.length ? '' : 'none'}" data-tog="${esc(a.id)}" aria-expanded="${open}" aria-label="Show what's under ${esc(a.title)}">${ICON.chev}</button>
+      <a href="#/a/${esc(a.id)}" title="${esc(a.title)}${a.published ? '' : ' (draft)'}">${esc(a.title)}</a>
+      ${ME.canEdit ? `<button class="ib add" data-newunder="${esc(a.id)}" data-space="${esc(sid)}" title="New article under this one" aria-label="New article under ${esc(a.title)}">${ICON.plus}</button>` : ''}</div>
+      ${ch.length ? `<ul ${open ? '' : 'hidden'}>${ch.map(row).join('')}</ul>` : ''}</li>`;
+  };
+  ul.innerHTML = list.length ? kids(null).map(row).join('') : `<li class="muted" style="padding:4px 8px 6px 22px">No articles yet</li>`;
+}
+function revealInTree(a) {
+  // open the space and every parent, so the article shows in the sidebar
+  OPEN.add('s:' + a.spaceId);
+  (a.crumbs || []).forEach(c => OPEN.add(c.id));
+  keepOpen();
+  const ul = document.querySelector(`ul[data-tree="${CSS.escape(a.spaceId)}"]`);
+  if (ul) { ul.hidden = false; document.querySelector(`[data-tog="${CSS.escape(a.spaceId)}"]`)?.setAttribute('aria-expanded', 'true'); }
+  loadTree(a.spaceId, true).then(() => document.querySelector(`.row[data-row="${CSS.escape(a.id)}"]`)?.scrollIntoView({ block: 'nearest' }));
+}
+$('spaces').addEventListener('click', async e => {
+  const t = e.target.closest('[data-tog]');
+  if (t) {
+    const id = t.dataset.tog, isSpace = id && SPACES.some(s => s.id === id);
+    const key = isSpace ? 's:' + id : id;
+    const open = !OPEN.has(key);
+    open ? OPEN.add(key) : OPEN.delete(key); keepOpen();
+    t.setAttribute('aria-expanded', open);
+    if (isSpace) { const ul = document.querySelector(`ul[data-tree="${CSS.escape(id)}"]`); ul.hidden = !open; if (open) loadTree(id); }
+    else { const ul = t.closest('li').querySelector(':scope > ul'); if (ul) ul.hidden = !open; }
+    return;
+  }
+  const n = e.target.closest('[data-new]'); if (n) return newArticle(n.dataset.new, null);
+  const u = e.target.closest('[data-newunder]'); if (u) return newArticle(u.dataset.space, u.dataset.newunder);
+  const m = e.target.closest('[data-smenu]'); if (m) return spaceMenu(m, SPACES.find(s => s.id === m.dataset.smenu));
+});
+// Drag an article: onto another to put it under, or above/below to put it next to it.
+let DRAG = null;
+$('spaces').addEventListener('dragstart', e => { const r = e.target.closest('.row[data-row]'); if (!r) return; DRAG = r.dataset.row; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', DRAG); });
+$('spaces').addEventListener('dragover', e => {
+  const r = e.target.closest('.row[data-row]'); if (!DRAG || !r || r.dataset.row === DRAG) return;
+  e.preventDefault();
+  document.querySelectorAll('.drop-in,.drop-before,.drop-after').forEach(x => x.classList.remove('drop-in', 'drop-before', 'drop-after'));
+  const b = r.getBoundingClientRect(), y = (e.clientY - b.top) / b.height;
+  r.classList.add(y < .25 ? 'drop-before' : y > .75 ? 'drop-after' : 'drop-in');
+});
+$('spaces').addEventListener('dragleave', e => { e.target.closest?.('.row')?.classList.remove('drop-in', 'drop-before', 'drop-after'); });
+$('spaces').addEventListener('drop', async e => {
+  const r = e.target.closest('.row[data-row]'); if (!DRAG || !r) return;
+  e.preventDefault();
+  const how = r.classList.contains('drop-in') ? 'in' : r.classList.contains('drop-before') ? 'before' : 'after';
+  r.classList.remove('drop-in', 'drop-before', 'drop-after');
+  const sid = r.closest('ul[data-tree]').dataset.tree, list = TREE[sid] || [], target = list.find(a => a.id === r.dataset.row);
+  const id = DRAG; DRAG = null;
+  if (!target) return;
+  let parentId, position;
+  if (how === 'in') { parentId = target.id; position = 1e6; OPEN.add(target.id); keepOpen(); }
+  else {
+    parentId = target.parentId || null;
+    const sibs = list.filter(a => (a.parentId || null) === parentId && a.id !== id).sort((a, b) => a.position - b.position);
+    position = sibs.findIndex(a => a.id === target.id) + (how === 'after' ? 1 : 0);
+  }
+  try {
+    const from = Object.keys(TREE).find(k => TREE[k].some(a => a.id === id));
+    TREE[sid] = (await send(`articles/${id}/move`, { spaceId: sid, parentId, position: Math.max(0, position) })).articles;
+    drawTree(sid);
+    if (from && from !== sid) { loadTree(from, true); loadSpaces(); }
+  } catch (x) { fail(x); }
+});
+$('spaces').addEventListener('dragend', () => { DRAG = null; document.querySelectorAll('.drop-in,.drop-before,.drop-after').forEach(x => x.classList.remove('drop-in', 'drop-before', 'drop-after')); });
+
+function popMenu(anchor, items) {
+  document.querySelector('.more-menu')?.remove();
+  const m = document.createElement('div');
+  m.className = 'more-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.filter(Boolean).map((it, i) => `<button type="button" role="menuitem" data-i="${i}" class="${it.danger ? 'danger' : ''}">${esc(it.label)}</button>`).join('');
+  document.body.append(m);
+  const b = anchor.getBoundingClientRect();
+  m.style.top = (b.bottom + scrollY + 4) + 'px';
+  m.style.left = Math.max(8, Math.min(b.right + scrollX - m.offsetWidth, scrollX + innerWidth - m.offsetWidth - 8)) + 'px';
+  const list = items.filter(Boolean);
+  const close = () => { m.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key, true); };
+  const out = e => { if (!m.contains(e.target)) close(); };
+  const key = e => { if (e.key === 'Escape') { close(); anchor.focus(); } };
+  document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key, true);
+  m.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); list[+b.dataset.i].run(); });
+  m.querySelector('button')?.focus();
+}
+
+async function spaceDialog(s) {
+  const d = document.createElement('dialog');
+  d.className = 'kd';
+  d.innerHTML = `<form method="dialog"><h2>${s ? 'Edit space' : 'New space'}</h2>
+    <label class="f" for="spName">Name</label><input type="text" id="spName" maxlength="80" style="width:100%" value="${esc(s?.name || '')}" required placeholder="Endpoints">
+    <label class="f" for="spAbout">Description</label><input type="text" id="spAbout" maxlength="300" style="width:100%" value="${esc(s?.description || '')}" placeholder="Macs, Windows PCs and phones">
+    <label class="f">Icon</label><div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(SPACE_ICONS).map(([k, v]) => `<label class="chip" style="cursor:pointer;padding:6px 8px"><input type="radio" name="ic" value="${k}" ${(s?.icon || 'book') === k ? 'checked' : ''} style="margin:0 4px 0 0">${v.replace('<svg', '<svg style="width:16px;height:16px"')}</label>`).join('')}</div>
+    <div class="notice" id="spErr" hidden style="margin-top:12px"></div>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">${s ? 'Save' : 'Add space'}</button></div></form>`;
+  document.body.append(d);
+  d.querySelector('form').onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const body = { name: $('spName').value, description: $('spAbout').value, icon: d.querySelector('input[name=ic]:checked').value };
+    try {
+      const r = s ? await send(`spaces/${s.id}`, body, 'PATCH') : await send('spaces', body);
+      SPACES = r.spaces; drawSpaces(); d.close();
+      if (!s && r.id) location.hash = '#/s/' + r.id;
+    } catch (x) { $('spErr').textContent = x.message; $('spErr').hidden = false; }
+  };
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+}
+function spaceMenu(btn, s) {
+  const i = SPACES.indexOf(s);
+  popMenu(btn, [
+    { label: 'Edit name, description and icon', run: () => spaceDialog(s) },
+    i > 0 && { label: 'Move up', run: () => order(i, i - 1) },
+    i < SPACES.length - 1 && { label: 'Move down', run: () => order(i, i + 1) },
+    { label: 'Delete space…', danger: true, run: async () => {
+      if (!(await cp.confirm({ title: `Delete ${s.name}?`, message: `It goes to the recycle bin for 30 days, with its ${s.articles} article${s.articles === 1 ? '' : 's'}.`, confirm: 'Delete', danger: true, match: s.articles ? s.name : undefined }))) return;
+      try { SPACES = (await api(`spaces/${s.id}`, { method: 'DELETE' })).spaces; drawSpaces(); if (OPEN_SPACE === s.id) location.hash = '#/'; } catch (x) { fail(x); }
+    } },
+  ]);
+  async function order(a, b) {
+    const ids = SPACES.map(x => x.id); [ids[a], ids[b]] = [ids[b], ids[a]];
+    try { SPACES = (await send('spaces/order', { ids })).spaces; drawSpaces(); } catch (x) { fail(x); }
+  }
+}
+$('addSpace').onclick = () => spaceDialog(null);
+
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('q').value.trim(); if (v) location.hash = '#/search?q=' + encodeURIComponent(v); } });
+
+/* ---------- New article ---------- */
+async function newArticle(spaceId, parentId) {
+  let tpls = [];
+  try { tpls = (await api('templates')).templates; } catch {}
+  const d = document.createElement('dialog');
+  d.className = 'kd';
+  const sp = SPACES.find(s => s.id === spaceId);
+  const parent = parentId && (TREE[spaceId] || []).find(a => a.id === parentId);
+  d.innerHTML = `<form method="dialog"><h2>New article</h2>
+    <p class="muted" style="margin:0">In ${esc(sp?.name || 'this space')}${parent ? ', under ' + esc(parent.title) : ''}. It starts as a draft only editors see, until you publish it.</p>
+    <label class="f" for="naTitle">Title</label><input type="text" id="naTitle" maxlength="200" style="width:100%" placeholder="Enrol a Mac in Jamf" required>
+    <label class="f">Start from</label>
+    <div class="pick"><label><input type="radio" name="tpl" value="" checked><span><b>Blank page</b></span></label>
+      ${tpls.map(t => `<label><input type="radio" name="tpl" value="${esc(t.id)}"><span><b>${esc(t.name)}</b><br><span class="muted">${esc(t.description || '')}</span></span></label>`).join('')}</div>
+    <div class="notice" id="naErr" hidden style="margin-top:12px"></div>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Create and edit</button></div></form>`;
+  document.body.append(d);
+  d.querySelector('form').onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    try {
+      const r = await send('articles', { spaceId, parentId, title: $('naTitle').value.trim(), templateId: d.querySelector('input[name=tpl]:checked').value || null });
+      d.close();
+      OPEN.add('s:' + spaceId); if (parentId) OPEN.add(parentId); keepOpen();
+      delete TREE[spaceId];
+      loadSpaces();
+      location.hash = `#/a/${r.id}/edit`;
+    } catch (x) { $('naErr').textContent = x.message; $('naErr').hidden = false; }
+  };
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+  $('naTitle').focus();
+}
+
+/* ---------- Home ---------- */
+async function showHome() {
+  OPEN_SPACE = null;
+  const h = await api('home');
+  const li = (a, extra = '') => `<li><a href="#/a/${esc(a.id)}">${esc(a.title)}</a><span class="muted">${extra}</span></li>`;
+  const panel = (title, list, f, empty) => list.length ? `<div class="panel"><h2>${title}</h2><ul class="alist">${list.map(f).join('')}</ul></div>` : (empty ? `<div class="panel"><h2>${title}</h2><div class="muted">${empty}</div></div>` : '');
+  view().innerHTML = `<div class="hero"><h1>Knowledge base</h1><div class="muted">${h.total.toLocaleString()} published article${h.total === 1 ? '' : 's'} across ${SPACES.length} space${SPACES.length === 1 ? '' : 's'}</div>
+      <input type="search" id="heroQ" placeholder="How do I…" aria-label="Search the knowledge base"></div>
+    <div class="grid2">
+      ${panel('Recently updated', h.recent, a => li(a, `${esc(a.spaceName)} · ${when(a.updatedAt)}`), 'Nothing published yet.')}
+      ${panel('Most viewed', h.popular, a => li(a, `${a.views.toLocaleString()} view${a.views === 1 ? '' : 's'}`))}
+      ${ME.canEdit ? panel('Your drafts', h.drafts, a => li(a, a.published ? 'Changes not published' : 'Not published yet')) : ''}
+      ${ME.canEdit ? panel('Due for review', h.review, a => li(a, `<span class="chip ${a.stale ? 'stale' : ''}">${a.stale ? 'Overdue' : 'Due'} ${day(a.reviewBy)}</span>`)) : ''}
+      ${ME.canEdit ? panel('Not helping people', h.unhelpful, a => li(a, `${a.no} said no, ${a.yes} yes`)) : ''}
+    </div>
+    <div class="sect"><h2>Spaces</h2>${SPACES.length ? `<div class="spaces">${SPACES.map(s => `<a class="acard" href="#/s/${esc(s.id)}"><b style="display:flex;gap:8px;align-items:center">${(SPACE_ICONS[s.icon] || ICON.book).replace('<svg', '<svg style="width:18px;height:18px;color:var(--primary)"')}${esc(s.name)}</b><span class="muted">${esc(s.description || '')}${s.description ? ' · ' : ''}${s.articles} article${s.articles === 1 ? '' : 's'}</span></a>`).join('')}</div>`
+      : `<div class="empty">${ME.admin ? '<b>Start with a space</b><br>Spaces hold articles: Endpoints, Onboarding, Security, Runbooks…<br><br><button class="btn primary" id="firstSpace">New space</button>' : 'Nothing here yet. Ask a knowledge base admin to add a space.'}</div>`}</div>`;
+  $('heroQ').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/search?q=' + encodeURIComponent(e.target.value.trim()); });
+  $('firstSpace')?.addEventListener('click', () => spaceDialog(null));
+  $('heroQ').focus();
+}
+
+/* ---------- Space ---------- */
+async function showSpace(sid) {
+  const s = SPACES.find(x => x.id === sid) || (await loadSpaces(), SPACES.find(x => x.id === sid));
+  if (!s) { const e = new Error('That space isn\'t there any more.'); e.status = 404; throw e; }
+  OPEN_SPACE = sid;
+  document.querySelector(`.space[data-space="${CSS.escape(sid)}"] .sh a`)?.classList.add('on');
+  await loadTree(sid, true);
+  const list = TREE[sid] || [];
+  const top = list.filter(a => !a.parentId).sort((a, b) => a.position - b.position);
+  const count = id => list.filter(a => a.parentId === id).length;
+  view().innerHTML = `<div class="ahead"><h1 style="display:flex;gap:10px;align-items:center">${(SPACE_ICONS[s.icon] || ICON.book).replace('<svg', '<svg style="width:26px;height:26px;color:var(--primary)"')}${esc(s.name)}</h1>
+      <div class="acts">${ME.canEdit ? `<button class="btn primary" id="spNew">${ICON.plus}New article</button>` : ''}${ME.admin ? `<button class="btn" id="spMore" aria-label="Space options">${ICON.more}</button>` : ''}</div></div>
+    ${s.description ? `<p class="muted" style="font-size:14px;margin:6px 0 0">${esc(s.description)}</p>` : ''}
+    <div class="sect" style="border:0;margin-top:14px;padding-top:0">${top.length ? `<div class="kids">${top.map(a => `<a class="acard" href="#/a/${esc(a.id)}"><b>${esc(a.title)}</b><span class="muted">${a.published ? `Updated ${when(a.updatedAt)}` : '<span class="chip draft">Draft</span>'}${count(a.id) ? ` · ${count(a.id)} under it` : ''}${a.stale ? ' · <span class="chip stale">Review overdue</span>' : ''}</span></a>`).join('')}</div>`
+      : `<div class="empty">No articles in this space yet.${ME.canEdit ? '<br><br><button class="btn primary" id="spFirst">Write the first one</button>' : ''}</div>`}</div>`;
+  $('spNew')?.addEventListener('click', () => newArticle(sid, null));
+  $('spFirst')?.addEventListener('click', () => newArticle(sid, null));
+  $('spMore')?.addEventListener('click', e => spaceMenu(e.currentTarget, s));
+}
+
+/* ---------- Reading an article ---------- */
+function decorate(root) {
+  KBEditor?.highlight(root);
+  root.querySelectorAll('pre').forEach(pre => {
+    if (pre.querySelector('.copy')) return;
+    const code = pre.querySelector('code');
+    const lang = (/language-(\w+)/.exec(code?.className || '') || [])[1];
+    const b = Object.assign(document.createElement('button'), { className: 'copy', type: 'button', textContent: 'Copy' });
+    b.onclick = async () => { try { await navigator.clipboard.writeText(code?.innerText || pre.innerText); b.textContent = 'Copied'; } catch { b.textContent = 'Press ⌘C'; } setTimeout(() => b.textContent = 'Copy', 1500); };
+    pre.append(b);
+    if (lang && lang !== 'plaintext' && window.KBEditor?.LANG_NAMES[lang]) pre.append(Object.assign(document.createElement('span'), { className: 'lang', textContent: KBEditor.LANG_NAMES[lang] }));
+  });
+  root.querySelectorAll('h1,h2,h3,h4').forEach((h, i) => { h.id = 'h-' + i + '-' + h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40); });
+  root.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+  root.querySelectorAll('input[type=checkbox]').forEach(c => { c.disabled = true; });
+  root.querySelectorAll('figure.kb-img').forEach(f => { f.style.width = (f.dataset.width || 100) + '%'; });
+  root.querySelectorAll('figure.kb-img img').forEach(img => img.onclick = () => {
+    const lb = document.createElement('div'); lb.className = 'lightbox'; lb.innerHTML = `<img src="${esc(img.src)}" alt="${esc(img.alt)}">`;
+    lb.onclick = () => lb.remove(); document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { lb.remove(); document.removeEventListener('keydown', k); } });
+    document.body.append(lb);
+  });
+}
+const LINK_HREF = l => ({ user: `/users/#${encodeURIComponent(l.ref)}`, plan: `/tasks/#view=all&task=${encodeURIComponent(l.ref)}`, project: `/projects/#/p/${encodeURIComponent(l.ref)}` })[l.kind];
+
+async function showArticle(aid, data) {
+  const a = data || await api(`articles/${aid}?view=1`);
+  CUR = a; OPEN_SPACE = a.spaceId;
+  revealInTree(a);
+  const pubBody = a.published ? a.body : '';
+  const toc = (a.headings || []).filter(h => h.level <= 3);
+  const kindName = k => ME.linkKinds[k] || k;
+  view().innerHTML = `
+    <nav class="crumbs" aria-label="Where this is"><a href="#/s/${esc(a.space?.id)}">${esc(a.space?.name || '')}</a>${a.crumbs.map(c => ` › <a href="#/a/${esc(c.id)}">${esc(c.title)}</a>`).join('')}</nav>
+    <div class="ahead"><h1>${esc(a.title)}</h1>
+      <div class="acts">
+        ${ME.canEdit ? `<a class="btn primary" href="#/a/${esc(a.id)}/edit">${ICON.edit}${a.draft ? 'Continue editing' : 'Edit'}</a>` : ''}
+        ${a.version ? `<a class="btn" href="#/a/${esc(a.id)}/history" title="Every published version">${ICON.hist}History</a>` : ''}
+        <button class="btn" id="aMore" aria-label="More">${ICON.more}</button></div></div>
+    <div class="meta">
+      ${a.published ? `<span>Updated ${when(a.updatedAt)} by ${esc(a.updatedByName || '')}</span><span>Version ${a.version}</span>` : '<span class="chip draft">Draft: not published yet</span>'}
+      ${a.ownerName ? `<span>Owner ${esc(a.ownerName)}</span>` : ''}
+      ${a.reviewBy ? `<span class="chip ${a.stale ? 'stale' : ''}" title="When it should next be checked">${a.stale ? 'Review overdue: ' : 'Review by '}${day(a.reviewBy)}</span>` : ''}
+      ${a.tags.map(t => `<a class="chip tag" href="#/search?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}
+    </div>
+    ${a.draft && a.published ? `<div class="banner"><b>Unpublished changes</b> by ${esc(a.draft.byName || a.draft.by)}, ${whenTime(a.draft.at)}. Readers still see the version below.<span style="flex:1"></span><a class="btn small" href="#/a/${esc(a.id)}/edit">Continue editing</a></div>` : ''}
+    ${a.stale && ME.canEdit ? `<div class="banner stale"><b>Due for review.</b> Check it's still right, then mark it reviewed.<span style="flex:1"></span><button class="btn small" id="aReviewed">Mark as reviewed</button></div>` : ''}
+    <div class="layout ${toc.length >= 3 ? '' : 'no-toc'}">
+      <article class="kb-body" id="aBody">${pubBody || (a.draft ? '<p class="muted">Not published yet. <a href="#/a/' + esc(a.id) + '/edit">Open the draft</a>.</p>' : '<p class="muted">Nothing here yet.</p>')}</article>
+      ${toc.length >= 3 ? `<nav class="toc" aria-label="On this page"><b>On this page</b>${toc.map((h, i) => `<a href="#" data-h="${i}" class="l${h.level}">${esc(h.text)}</a>`).join('')}</nav>` : ''}
+    </div>
+    ${a.children.length ? `<div class="sect"><h2>In this section</h2><div class="kids">${a.children.map(c => `<a class="acard" href="#/a/${esc(c.id)}"><b>${esc(c.title)}</b><span class="muted">${c.published ? 'Updated ' + when(c.updatedAt) : '<span class="chip draft">Draft</span>'}</span></a>`).join('')}</div></div>` : ''}
+    ${a.links.length || ME.canEdit ? `<div class="sect noprint"><h2>Related ${ME.canEdit ? `<button class="btn small" id="aLink">${ICON.plus}Link</button>` : ''}</h2>
+      ${a.links.length ? `<div class="links">${a.links.map(l => `<span class="chip" title="${esc(kindName(l.kind))}"><span class="muted" style="font-size:11px">${esc(kindName(l.kind))}</span> ${LINK_HREF(l) ? `<a href="${LINK_HREF(l)}">${esc(l.label)}</a>` : esc(l.label)}${ME.canEdit ? `<button data-unlink="${esc(l.kind)}|${esc(l.ref)}" aria-label="Remove link to ${esc(l.label)}">×</button>` : ''}</span>`).join('')}</div>`
+        : '<div class="muted">Link this to people, devices, platforms, departments, plans or projects, and it shows up there (on a user\'s panel, a plan, a project).</div>'}</div>` : ''}
+    ${a.published ? `<div class="sect noprint"><h2>Was this helpful?</h2><div class="fb">
+      <button class="btn small" data-fb="1" aria-pressed="${a.feedback.mine === true}">${ICON.up}Yes</button><button class="btn small" data-fb="0" aria-pressed="${a.feedback.mine === false}">${ICON.down}No</button>
+      <span class="muted">${a.feedback.yes + a.feedback.no ? `${a.feedback.yes} found it helpful, ${a.feedback.no} didn't` : ''}</span></div>
+      ${a.feedback.notes?.length ? `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">What people said didn't help (${a.feedback.notes.length})</summary>${a.feedback.notes.map(n => `<div class="cmt"><span class="av">${esc(initials(n.name))}</span><div><b>${esc(n.name || n.email)}</b> <span class="muted">${when(n.at)}</span><div class="b">${esc(n.note)}</div></div></div>`).join('')}</details>` : ''}</div>` : ''}
+    <div class="sect noprint"><h2>Comments ${a.comments.length ? `<span class="chip">${a.comments.length}</span>` : ''}</h2>
+      ${a.comments.map(c => `<div class="cmt"><span class="av">${esc(initials(c.authorName))}</span><div style="flex:1;min-width:0"><b>${esc(c.authorName || c.author)}</b> <span class="muted">${whenTime(c.createdAt)}</span>
+        ${c.canDelete ? `<button class="ib" data-delc="${esc(c.id)}" title="Delete comment" aria-label="Delete comment" style="float:right;width:22px;height:22px">×</button>` : ''}<div class="b">${esc(c.body)}</div></div></div>`).join('')}
+      <form id="cForm" style="margin-top:10px"><textarea id="cBody" rows="2" maxlength="5000" placeholder="Ask a question or suggest a fix" aria-label="Comment"></textarea>
+        <div style="margin-top:6px;display:flex;justify-content:flex-end"><button class="btn small primary">Comment</button></div></form></div>`;
+  const body = $('aBody');
+  decorate(body);
+  view().querySelectorAll('.toc a').forEach(x => x.onclick = e => { e.preventDefault(); body.querySelectorAll('h1,h2,h3')[+x.dataset.h]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('aMore').onclick = e => articleMenu(e.currentTarget, a);
+  $('aReviewed')?.addEventListener('click', async () => { try { showArticle(a.id, await send(`articles/${a.id}/reviewed`)); } catch (x) { fail(x); } });
+  $('aLink')?.addEventListener('click', () => linkDialog(a));
+  view().querySelectorAll('[data-unlink]').forEach(b => b.onclick = async () => {
+    const [kind, ...ref] = b.dataset.unlink.split('|');
+    try { showArticle(a.id, await api(`articles/${a.id}/links?kind=${encodeURIComponent(kind)}&ref=${encodeURIComponent(ref.join('|'))}`, { method: 'DELETE' })); } catch (x) { fail(x); }
+  });
+  view().querySelectorAll('[data-fb]').forEach(b => b.onclick = async () => {
+    const helpful = b.dataset.fb === '1';
+    let note = '';
+    if (!helpful) { note = await cp.prompt({ title: 'What was missing?', message: 'Optional: the owner sees it, so they can fix the article.', label: 'What would have helped', value: '' }); if (note === null) return; }
+    try { showArticle(a.id, await send(`articles/${a.id}/feedback`, { helpful, note: note || '' })); } catch (x) { fail(x); }
+  });
+  view().querySelectorAll('[data-delc]').forEach(b => b.onclick = async () => {
+    if (!(await cp.confirm({ title: 'Delete this comment?', confirm: 'Delete', danger: true }))) return;
+    try { showArticle(a.id, await api(`comments/${b.dataset.delc}`, { method: 'DELETE' })); } catch (x) { fail(x); }
+  });
+  $('cForm').onsubmit = async e => {
+    e.preventDefault();
+    const t = $('cBody').value.trim(); if (!t) return;
+    try { await showArticle(a.id, await send(`articles/${a.id}/comments`, { body: t })); $('cBody')?.focus(); } catch (x) { fail(x); }
+  };
+}
+
+function articleMenu(btn, a) {
+  popMenu(btn, [
+    { label: 'Copy link', run: async () => { try { await navigator.clipboard.writeText(location.origin + '/kb/#/a/' + a.id); } catch {} } },
+    a.published && { label: 'Print or save as PDF', run: () => window.print() },
+    ME.canEdit && { label: 'Move to another space…', run: () => moveDialog(a) },
+    ME.canEdit && { label: 'New article under this one', run: () => newArticle(a.spaceId, a.id) },
+    ME.canEdit && { label: 'Owner, tags and review…', run: () => { location.hash = `#/a/${a.id}/edit`; } },
+    ME.canEdit && a.published && { label: 'Mark as reviewed', run: async () => { try { showArticle(a.id, await send(`articles/${a.id}/reviewed`)); } catch (x) { fail(x); } } },
+    ME.canEdit && { label: 'Save as a template…', run: async () => {
+      const name = await cp.prompt({ title: 'Save as a template', message: 'New articles can start from it. Its text and pictures are copied.', label: 'Template name', value: a.title });
+      if (!name) return;
+      try { await send('templates', { name, fromArticle: a.id, description: `From ${a.title}` }); cp.alert({ title: 'Template saved', message: `“${name}” is offered when you start a new article.` }); } catch (x) { fail(x); }
+    } },
+    ME.canEdit && { label: 'Delete…', danger: true, run: async () => {
+      const under = (TREE[a.spaceId] || []).filter(x => x.parentId === a.id).length;
+      if (!(await cp.confirm({ title: `Delete ${a.title}?`, message: `It goes to the recycle bin for 30 days${under ? `, with the ${under === 1 ? 'article' : under + ' articles'} under it` : ''}.`, confirm: 'Delete', danger: true }))) return;
+      try { await api(`articles/${a.id}`, { method: 'DELETE' }); delete TREE[a.spaceId]; loadSpaces(); location.hash = a.crumbs.length ? `#/a/${a.crumbs[a.crumbs.length - 1].id}` : `#/s/${a.spaceId}`; } catch (x) { fail(x); }
+    } },
+  ]);
+}
+
+async function moveDialog(a) {
+  const d = document.createElement('dialog');
+  d.className = 'kd';
+  d.innerHTML = `<form method="dialog"><h2>Move ${esc(a.title)}</h2><p class="muted" style="margin:0">Articles under it move with it. You can also drag articles in the sidebar.</p>
+    <label class="f" for="mvSpace">Space</label><select id="mvSpace" style="width:100%">${SPACES.map(s => `<option value="${esc(s.id)}" ${s.id === a.spaceId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+    <label class="f" for="mvParent">Under</label><select id="mvParent" style="width:100%"></select>
+    <div class="notice" id="mvErr" hidden style="margin-top:12px"></div>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Move</button></div></form>`;
+  document.body.append(d);
+  const fill = async () => {
+    const sid = $('mvSpace').value;
+    await loadTree(sid, true);
+    const list = TREE[sid] || [], bad = new Set([a.id]);
+    let grew = true; while (grew) { grew = false; for (const x of list) if (x.parentId && bad.has(x.parentId) && !bad.has(x.id)) { bad.add(x.id); grew = true; } }
+    const depth = x => { let n = 0, p = x.parentId; while (p && n < 10) { n++; p = list.find(y => y.id === p)?.parentId; } return n; };
+    const order = []; const walk = p => list.filter(x => (x.parentId || null) === p).sort((x, y) => x.position - y.position).forEach(x => { order.push(x); walk(x.id); }); walk(null);
+    $('mvParent').innerHTML = `<option value="">The top of the space</option>` + order.filter(x => !bad.has(x.id)).map(x => `<option value="${esc(x.id)}" ${x.id === a.parentId ? 'selected' : ''}>${'  '.repeat(depth(x)).replace(/ /g, ' ')}${esc(x.title)}</option>`).join('');
+  };
+  $('mvSpace').onchange = fill; await fill();
+  d.querySelector('form').onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    try {
+      const sid = $('mvSpace').value;
+      TREE[sid] = (await send(`articles/${a.id}/move`, { spaceId: sid, parentId: $('mvParent').value || null, position: 1e6 })).articles;
+      if (sid !== a.spaceId) delete TREE[a.spaceId];
+      d.close(); loadSpaces(); showArticle(a.id);
+    } catch (x) { $('mvErr').textContent = x.message; $('mvErr').hidden = false; }
+  };
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+}
+
+async function linkDialog(a) {
+  const d = document.createElement('dialog');
+  d.className = 'kd';
+  const kinds = ME.linkKinds;
+  d.innerHTML = `<form method="dialog"><h2>Link ${esc(a.title)}</h2>
+    <p class="muted" style="margin:0">Linked articles show up there: on a person's or device's panel in Users, for everyone on a platform or in a department, on a plan or a project.</p>
+    <label class="f" for="lkKind">Link to</label><select id="lkKind" style="width:100%">${Object.entries(kinds).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+    <label class="f" for="lkRef" id="lkLabel">Email</label><input type="text" id="lkRef" style="width:100%" autocomplete="off">
+    <select id="lkPlat" style="width:100%" hidden>${ME.platforms.map(p => `<option>${esc(p)}</option>`).join('')}</select>
+    <ul class="sugg" id="lkSugg" hidden></ul>
+    <div class="notice" id="lkErr" hidden style="margin-top:12px"></div>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Add link</button></div></form>`;
+  document.body.append(d);
+  let pick = null;
+  const LBL = { user: ['Their email', 'jane.doe@nscale.com'], device: ['Device name (hostname)', 'MBP-JDOE'], department: ['Department', 'Engineering'], plan: ['Find a plan', 'PL-012 or its name'], project: ['Find a project', 'Its name'] };
+  const sync = () => {
+    const k = $('lkKind').value; pick = null;
+    $('lkPlat').hidden = k !== 'platform'; $('lkRef').hidden = k === 'platform'; $('lkSugg').hidden = true;
+    $('lkLabel').textContent = k === 'platform' ? 'Platform' : LBL[k][0]; $('lkRef').placeholder = LBL[k]?.[1] || ''; $('lkRef').value = '';
+  };
+  $('lkKind').onchange = sync; sync();
+  let t = null;
+  $('lkRef').oninput = () => {
+    const k = $('lkKind').value; pick = null;
+    if (k !== 'plan' && k !== 'project') return;
+    clearTimeout(t); t = setTimeout(async () => {
+      try {
+        const r = await api(`link-options?kind=${k}&q=${encodeURIComponent($('lkRef').value)}`);
+        $('lkSugg').innerHTML = r.options.map((o, i) => `<li><button type="button" data-i="${i}">${esc(o.label)}</button></li>`).join('') || '<li class="muted" style="padding:6px 10px">Nothing matches</li>';
+        $('lkSugg').hidden = false;
+        $('lkSugg').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; pick = r.options[+b.dataset.i]; $('lkRef').value = pick.label; $('lkSugg').hidden = true; };
+      } catch {}
+    }, 200);
+  };
+  d.querySelector('form').onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const kind = $('lkKind').value;
+    const ref = kind === 'platform' ? $('lkPlat').value : (kind === 'plan' || kind === 'project') ? pick?.ref : $('lkRef').value.trim();
+    if (!ref) { $('lkErr').textContent = kind === 'plan' || kind === 'project' ? 'Pick one from the list.' : 'Fill that in first.'; $('lkErr').hidden = false; return; }
+    try { const r = await send(`articles/${a.id}/links`, { kind, ref }); d.close(); showArticle(a.id, r); }
+    catch (x) { $('lkErr').textContent = x.message; $('lkErr').hidden = false; }
+  };
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+}
+
+/* ---------- Editing ---------- */
+async function uploadFile(aid, file) {
+  if (file.size > 25 * 1024 * 1024) throw new Error('That file is too big (25 MB at most).');
+  const res = await fetch(`api/articles/${aid}/files`, { method: 'POST', body: file,
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'file'), 'X-Requested-With': 'nscale-admin' } });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.detail || res.statusText);
+  return j;
+}
+async function askLink({ title, label, value, link }) {
+  if (!link) return cp.prompt({ title, label, value });
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'kd';
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>
+      <label class="f" for="alV">Web address, or find an article</label><input type="text" id="alV" style="width:100%" value="${esc(value || '')}" placeholder="https://… or an article's title" autocomplete="off">
+      <ul class="sugg" id="alS" hidden></ul>
+      <div class="foot">${value ? '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove link</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">${value ? 'Save' : 'Add link'}</button></div></form>`;
+    document.body.append(d);
+    let out = null, t = null;
+    $('alV').oninput = () => {
+      const v = $('alV').value.trim();
+      clearTimeout(t);
+      if (!v || /^(https?:|mailto:|\/|#)|\.\w{2,}/i.test(v)) { $('alS').hidden = true; return; }
+      t = setTimeout(async () => {
+        const r = await api('titles?q=' + encodeURIComponent(v)).catch(() => ({ articles: [] }));
+        $('alS').innerHTML = r.articles.map(x => `<li><button type="button" data-id="${esc(x.id)}">${esc(x.title)} <span class="muted">· ${esc(x.spaceName)}</span></button></li>`).join('');
+        $('alS').hidden = !r.articles.length;
+      }, 180);
+    };
+    $('alS').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; out = `/kb/#/a/${b.dataset.id}`; d.close('ok'); };
+    d.querySelector('form').onsubmit = e => { if (e.submitter?.value === 'ok') out = $('alV').value; if (e.submitter?.value === 'remove') out = ''; };
+    d.addEventListener('close', () => { d.remove(); resolve(out); });
+    d.showModal(); $('alV').focus(); $('alV').select();
+  });
+}
+
+async function showEditor(aid) {
+  if (!ME.canEdit) { location.hash = '#/a/' + aid; return; }
+  const a = await api(`articles/${aid}`);
+  CUR = a; OPEN_SPACE = a.spaceId;
+  revealInTree(a);
+  const startTitle = a.draft ? a.draft.title : a.title;
+  const startBody = a.draft ? a.draft.body : a.body;
+  view().innerHTML = `
+    <nav class="crumbs"><a href="#/s/${esc(a.space?.id)}">${esc(a.space?.name || '')}</a>${a.crumbs.map(c => ` › <a href="#/a/${esc(c.id)}">${esc(c.title)}</a>`).join('')} › Editing</nav>
+    <div class="edhead"><input class="title" id="eTitle" maxlength="200" value="${esc(startTitle === 'Untitled' ? '' : startTitle)}" placeholder="Title" aria-label="Title">
+      <span class="saved" id="eSaved">${a.draft ? 'Draft saved ' + whenTime(a.draft.at) : a.published ? 'No changes yet' : ''}</span>
+      <button class="btn" id="eDone">Close</button><button class="btn primary" id="ePublish">${a.published ? 'Publish changes' : 'Publish'}</button></div>
+    <div class="tbwrap"><div class="kbtb" id="eTb"></div></div>
+    <div class="edgrid">
+      <div class="edpane"><div id="eBody"></div></div>
+      <div class="edside">
+        <div class="box"><h3>Status</h3><div class="muted" id="eState">${a.published ? `Published version ${a.version}, ${when(a.publishedAt)}.` : 'Not published yet: only editors can see it.'} The draft saves as you type; readers see it when you publish.</div>
+          ${a.draft && a.published ? '<button class="btn small danger" id="eDiscard" style="margin-top:8px">Discard draft</button>' : ''}</div>
+        <div class="box"><h3>Tags</h3><div class="tags" id="eTags"></div><input type="text" id="eTag" placeholder="Add a tag and press Enter" maxlength="40"></div>
+        <div class="box"><h3>Owner</h3><input type="email" id="eOwner" value="${esc(a.owner || '')}" placeholder="Their email"><div class="muted" style="margin-top:4px">Gets comments, feedback and review reminders.</div></div>
+        <div class="box"><h3>Review</h3><select id="eReview">${ME.reviewMonths.map(m => `<option value="${m}" ${m === a.reviewMonths ? 'selected' : ''}>${m ? `Every ${m === 1 ? 'month' : m + ' months'}` : 'Never'}</option>`).join('')}</select>
+          <div class="muted" style="margin-top:4px">${a.reviewBy ? `Next review ${day(a.reviewBy)}` : 'Set when it\'s first published.'}</div></div>
+        <div class="box"><h3>Tips</h3><div class="muted">Paste or drag in screenshots. Type <b>/</b> on a new line for headings, checklists, tables, code and callouts. <b>⌘K</b> adds a link (to a site or another article).</div></div>
+      </div>
+    </div>`;
+  let tags = [...a.tags];
+  const drawTags = () => { $('eTags').innerHTML = tags.map((t, i) => `<span class="chip tag">${esc(t)} <button type="button" data-rm="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join(''); };
+  drawTags();
+  const saveMeta = async body => { try { await send(`articles/${aid}`, body, 'PATCH'); } catch (x) { fail(x); } };
+  $('eTags').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { tags.splice(+b.dataset.rm, 1); drawTags(); saveMeta({ tags }); } };
+  $('eTag').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value.trim(); if (v && !tags.some(t => t.toLowerCase() === v.toLowerCase())) { tags.push(v); drawTags(); saveMeta({ tags }); } e.target.value = ''; } };
+  $('eOwner').onchange = () => saveMeta({ owner: $('eOwner').value.trim() });
+  $('eReview').onchange = () => saveMeta({ reviewMonths: +$('eReview').value });
+
+  let base = a.draft?.at ?? null, dirty = false, saving = null;
+  const state = (t, err) => { $('eSaved').textContent = t; $('eSaved').classList.toggle('err', !!err); };
+  const save = async () => {
+    if (!dirty) return saving;
+    if (saving) await saving;
+    if (!dirty) return;
+    if (ED.busy()) { setTimeout(() => SAVE?.(), 800); return; }
+    dirty = false; state('Saving…');
+    saving = send(`articles/${aid}/draft`, { title: $('eTitle').value.trim() || 'Untitled', body: ED.getHTML(), base }, 'PUT')
+      .then(r => { base = r.savedAt; state('Draft saved ' + whenTime(r.savedAt)); })
+      .catch(x => { dirty = true; state(x.status === 409 ? x.message : 'Not saved: ' + x.message, true); if (x.status === 409) throw x; })
+      .finally(() => { saving = null; });
+    return saving;
+  };
+  let timer = null;
+  const changed = () => { dirty = true; state('Unsaved changes'); clearTimeout(timer); timer = setTimeout(() => save().catch(() => {}), 1200); };
+  SAVE = () => save().catch(() => {});
+  await waitForEditor();
+  ED = KBEditor.create({ element: $('eBody'), toolbar: $('eTb'), content: startBody, upload: f => uploadFile(aid, f), ask: askLink, onChange: changed });
+  ED.flush = async () => { clearTimeout(timer); await save(); };
+  ED.dirty = () => dirty || !!saving;
+  // Leaving the page: send what's unsaved now (keepalive outlives the page, up to 64 KB).
+  ED.saveNow = () => {
+    if (!dirty) return true;
+    const body = JSON.stringify({ title: $('eTitle').value.trim() || 'Untitled', body: ED.getHTML(), base });
+    if (body.length > 60000) return false;
+    fetch(`api/articles/${aid}/draft`, { method: 'PUT', keepalive: true, body,
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'nscale-admin' } });
+    dirty = false;
+    return true;
+  };
+  $('eTitle').oninput = changed;
+  $('eTitle').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ED.focus(); } };
+  if (!startTitle || startTitle === 'Untitled') $('eTitle').focus(); else ED.focus();
+  $('eDone').onclick = () => { location.hash = '#/a/' + aid; };
+  $('eDiscard')?.addEventListener('click', async () => {
+    if (!(await cp.confirm({ title: 'Discard your draft?', message: 'The changes since it was last published are thrown away.', confirm: 'Discard', danger: true }))) return;
+    try { clearTimeout(timer); dirty = false; await api(`articles/${aid}/draft`, { method: 'DELETE' }); closeEditor(); location.hash = '#/a/' + aid; } catch (x) { fail(x); }
+  });
+  $('ePublish').onclick = async () => {
+    if (!$('eTitle').value.trim()) { state('Give it a title first', true); $('eTitle').focus(); return; }
+    try { await ED.flush(); } catch { return; }
+    const note = await cp.prompt({ title: a.published ? 'Publish changes' : 'Publish', message: 'Readers see this version straight away.', label: 'What changed (optional, shown in History)', value: '' });
+    if (note === null) return;
+    try { await send(`articles/${aid}/publish`, { note }); closeEditor(); delete TREE[a.spaceId]; loadSpaces(); location.hash = '#/a/' + aid; if (parseRoute().kind === 'a') route(); }
+    catch (x) { fail(x); }
+  };
+}
+function waitForEditor() {
+  return new Promise(res => { const go = () => window.KBEditor ? res() : setTimeout(go, 30); go(); });
+}
+function closeEditor() { if (ED) { ED.destroy(); ED = null; SAVE = null; } }
+async function leaveEditor() {
+  if (!ED) return true;
+  try { await ED.flush(); } catch {
+    if (!(await cp.confirm({ title: 'Leave without saving?', message: 'Your latest changes couldn\'t be saved.', confirm: 'Leave', cancel: 'Stay', danger: true }))) return false;
+  }
+  closeEditor();
+  return true;
+}
+window.addEventListener('beforeunload', e => { if (ED?.dirty() && !ED.saveNow()) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- History ---------- */
+function blocksOf(html) {
+  const d = document.createElement('div'); d.innerHTML = html || '';
+  const out = [];
+  const walk = el => {
+    for (const n of el.children) {
+      if (['UL', 'OL', 'TABLE', 'TBODY', 'THEAD', 'DIV'].includes(n.tagName) && !n.classList.contains('kb-callout')) { walk(n); continue; }
+      if (n.tagName === 'TR') { out.push([...n.children].map(c => c.textContent.trim()).join(' | ')); continue; }
+      if (n.tagName === 'FIGURE') { out.push('[Picture' + (n.textContent.trim() ? ': ' + n.textContent.trim() : '') + ']'); continue; }
+      const t = n.textContent.replace(/\s+/g, ' ').trim();
+      if (t) out.push((/^H\d$/.test(n.tagName) ? '# ' : n.tagName === 'LI' ? '• ' : '') + t);
+    }
+  };
+  walk(d);
+  return out;
+}
+function lcs(a, b, eq = (x, y) => x === y) {
+  const n = a.length, m = b.length, dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = eq(a[i], b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const ops = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (eq(a[i], b[j])) { ops.push(['=', a[i]]); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) ops.push(['-', a[i++]]); else ops.push(['+', b[j++]]); }
+  while (i < n) ops.push(['-', a[i++]]); while (j < m) ops.push(['+', b[j++]]);
+  return ops;
+}
+function diffHtml(oldHtml, newHtml) {
+  const A = blocksOf(oldHtml), B = blocksOf(newHtml);
+  if (A.length * B.length > 600000) return '<div class="muted">These versions are too long to compare here.</div>';
+  const ops = lcs(A, B), out = [];
+  for (let k = 0; k < ops.length; k++) {
+    const [op, t] = ops[k];
+    if (op === '=') { out.push(`<div class="blk">${esc(t)}</div>`); continue; }
+    if (op === '-' && ops[k + 1]?.[0] === '+') {   // a changed paragraph: show the words that changed
+      const wa = t.split(/(\s+)/), wb = ops[k + 1][1].split(/(\s+)/);
+      if (wa.length * wb.length < 250000) {
+        // A changed stretch (spaces between changed words included) reads as one deletion then one insertion.
+        const w = lcs(wa, wb), parts = [];
+        for (let i = 0; i < w.length;) {
+          if (w[i][0] === '=' && !(/^\s+$/.test(w[i][1]) && w[i - 1]?.[0] !== '=' && w[i + 1] && w[i + 1][0] !== '=')) { parts.push(esc(w[i][1])); i++; continue; }
+          let del = '', ins = '';
+          while (i < w.length && (w[i][0] !== '=' || (/^\s+$/.test(w[i][1]) && w[i + 1] && w[i + 1][0] !== '='))) {
+            if (w[i][0] !== '+') del += w[i][1];
+            if (w[i][0] !== '-') ins += w[i][1];
+            i++;
+          }
+          parts.push((del ? `<del>${esc(del)}</del>` : '') + (ins ? `<ins>${esc(ins)}</ins>` : ''));
+        }
+        out.push(`<div class="blk">${parts.join('')}</div>`);
+        k++; continue;
+      }
+    }
+    out.push(`<div class="blk ${op === '+' ? 'add' : 'del'}">${esc(t)}</div>`);
+  }
+  return out.join('') || '<div class="muted">No differences in the text.</div>';
+}
+async function showHistory(aid) {
+  const [a, vs] = await Promise.all([api(`articles/${aid}`), api(`articles/${aid}/versions`)]);
+  CUR = a; revealInTree(a);
+  const V = vs.versions;
+  view().innerHTML = `<nav class="crumbs"><a href="#/a/${esc(a.id)}">${esc(a.title)}</a> › History</nav>
+    <div class="ahead"><h1>History</h1><div class="acts"><a class="btn" href="#/a/${esc(a.id)}">Back to the article</a></div></div>
+    <p class="muted" style="margin:6px 0 0">Pick a version to see what it changed from the one before, or compare any two. Restoring a version makes it your draft, to check and publish.</p>
+    <div class="vers"><div class="vlist">${V.map((v, i) => `<label><input type="radio" name="vA" value="${v.n}" ${i === 0 ? 'checked' : ''}><b>Version ${v.n}</b>${i === 0 ? ' <span class="chip">Current</span>' : ''}<br>
+        <span class="muted">${whenTime(v.at)} · ${esc(v.byName || v.by)}</span>${v.note ? `<br><span class="muted"><i>${esc(v.note)}</i></span>` : ''}</label>`).join('')}
+      ${a.draft ? `<label><input type="radio" name="vA" value="draft"><b>Your draft</b><br><span class="muted">Not published · ${whenTime(a.draft.at)}</span></label>` : ''}</div>
+      <div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="muted">Compared with</span><select id="vB"></select>
+        <label class="muted" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="vShow"> Show the version itself</label><span style="flex:1"></span>
+        ${ME.canEdit ? '<button class="btn small" id="vRestore">Restore this version</button>' : ''}</div><div class="diff" id="vOut"></div></div></div>`;
+  const cache = {};
+  const get = async n => n === 'draft' ? { body: a.draft.body, title: a.draft.title } : n === '0' ? { body: '', title: '' } : (cache[n] ||= await api(`articles/${aid}/versions/${n}`));
+  const fillB = () => {
+    const n = d.querySelector('input[name=vA]:checked').value;
+    const older = V.filter(v => n === 'draft' || v.n < +n);
+    $('vB').innerHTML = older.map(v => `<option value="${v.n}">Version ${v.n}</option>`).join('') + '<option value="0">Nothing (the first version)</option>';
+    $('vB').value = n === 'draft' ? String(V[0]?.n ?? 0) : String(older[0]?.n ?? 0);
+  };
+  const d = view();
+  const draw = async () => {
+    const n = d.querySelector('input[name=vA]:checked').value;
+    if ($('vRestore')) $('vRestore').hidden = n === 'draft';
+    const [x, y] = await Promise.all([get(n), get($('vB').value)]);
+    if ($('vShow').checked) { $('vOut').innerHTML = `<div class="kb-body">${x.body}</div>`; decorate($('vOut')); }
+    else $('vOut').innerHTML = (x.title !== y.title && y.title ? `<div class="blk"><b>Title:</b> <del>${esc(y.title)}</del> <ins>${esc(x.title)}</ins></div>` : '') + diffHtml(y.body, x.body);
+  };
+  d.querySelectorAll('input[name=vA]').forEach(r => r.onchange = () => { fillB(); draw(); });
+  $('vB').onchange = draw; $('vShow').onchange = draw;
+  $('vRestore')?.addEventListener('click', async () => {
+    const n = d.querySelector('input[name=vA]:checked').value;
+    if (!(await cp.confirm({ title: `Restore version ${n}?`, message: a.draft ? 'It replaces your current draft. Readers keep seeing the published version until you publish.' : 'It becomes your draft. Readers keep seeing the published version until you publish.', confirm: 'Restore' }))) return;
+    try { await send(`articles/${aid}/versions/${n}/restore`); location.hash = `#/a/${aid}/edit`; } catch (x) { fail(x); }
+  });
+  if (V.length || a.draft) { fillB(); draw(); } else $('vOut').innerHTML = '<div class="muted">Not published yet.</div>';
+}
+
+/* ---------- Search ---------- */
+async function showSearch(q) {
+  $('q').value = q;
+  const r = await api('search?q=' + encodeURIComponent(q));
+  const snip = s => esc(s).replace(/\[\[/g, '<mark>').replace(/\]\]/g, '</mark>');
+  view().innerHTML = `<div class="ahead"><h1>Search</h1></div>
+    <p class="muted" style="margin:6px 0 0">${r.results.length ? `${r.results.length}${r.results.length === 50 ? '+' : ''} result${r.results.length === 1 ? '' : 's'} for “${esc(q)}”` : `Nothing matches “${esc(q)}”. Try fewer or different words.`}</p>
+    <div>${r.results.map(a => `<div class="res"><a class="t" href="#/a/${esc(a.id)}">${esc(a.title)}</a> ${a.published ? '' : '<span class="chip draft">Draft</span>'} ${a.stale ? '<span class="chip stale">Review overdue</span>' : ''}
+      <div class="muted">${esc(a.spaceName)}${a.updatedAt ? ' · Updated ' + when(a.updatedAt) : ''}${a.tags.length ? ' · ' + a.tags.map(esc).join(', ') : ''}</div>
+      ${a.snippet ? `<div class="snip">${snip(a.snippet)}</div>` : ''}</div>`).join('')}</div>`;
+}
+
+/* ---------- Templates ---------- */
+async function showTemplates() {
+  const r = await api('templates');
+  view().innerHTML = `<div class="ahead"><h1>Templates</h1></div>
+    <p class="muted" style="margin:6px 0 0">New articles can start from one. ${ME.canEdit ? 'Save any article as a template from its ⋯ menu.' : ''} ${ME.admin ? 'Admins can rename, change and delete them.' : ''}</p>
+    <div class="sect" style="border:0;padding-top:0">${r.templates.map(t => `<div class="panel" style="margin-bottom:12px"><h2>${esc(t.name)} ${t.builtin ? '<span class="chip">Built in</span>' : ''}<span style="flex:1"></span>
+      ${ME.admin ? `<button class="btn small" data-tedit="${esc(t.id)}">Edit</button><button class="btn small danger" data-tdel="${esc(t.id)}">Delete</button>` : ''}</h2>
+      <div class="muted">${esc(t.description || '')}</div><details style="margin-top:6px"><summary class="muted" style="cursor:pointer">Preview</summary><div class="kb-body" style="margin-top:8px;font-size:13.5px">${t.body}</div></details></div>`).join('')}</div>`;
+  view().querySelectorAll('[data-tdel]').forEach(b => b.onclick = async () => {
+    const t = r.templates.find(x => x.id === b.dataset.tdel);
+    if (!(await cp.confirm({ title: `Delete the ${t.name} template?`, message: 'Articles made from it stay as they are.', confirm: 'Delete', danger: true }))) return;
+    try { await api(`templates/${t.id}`, { method: 'DELETE' }); showTemplates(); } catch (x) { fail(x); }
+  });
+  view().querySelectorAll('[data-tedit]').forEach(b => b.onclick = () => templateEditor(r.templates.find(x => x.id === b.dataset.tedit)));
+}
+async function templateEditor(t) {
+  const d = document.createElement('dialog');
+  d.className = 'kd wide';
+  d.innerHTML = `<form method="dialog"><h2>Edit template</h2>
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><div><label class="f" for="teName">Name</label><input type="text" id="teName" style="width:100%" value="${esc(t.name)}" maxlength="80"></div>
+    <div><label class="f" for="teAbout">Description</label><input type="text" id="teAbout" style="width:100%" value="${esc(t.description || '')}" maxlength="300"></div></div>
+    <div class="tbwrap"><div class="kbtb" id="teTb"></div></div><div id="teBody" style="max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0 12px;margin-top:8px"></div>
+    <div class="notice" id="teErr" hidden style="margin-top:12px"></div>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save template</button></div></form>`;
+  document.body.append(d);
+  await waitForEditor();
+  const te = KBEditor.create({ element: $('teBody'), toolbar: $('teTb'), content: t.body, upload: () => Promise.reject(new Error('Templates can\'t hold pictures you paste here. Save an article with them as a template instead.')), ask: askLink });
+  d.querySelector('form').onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    try { await send(`templates/${t.id}`, { name: $('teName').value, description: $('teAbout').value, body: te.getHTML() }, 'PATCH'); d.close(); showTemplates(); }
+    catch (x) { $('teErr').textContent = x.message; $('teErr').hidden = false; }
+  };
+  d.addEventListener('close', () => { te.destroy(); d.remove(); });
+  d.showModal();
+}
+
+/* ---------- Import ---------- */
+async function importDialog() {
+  if (!SPACES.length) { cp.alert({ title: 'Add a space first', message: 'Imported articles go into a space.' }); return; }
+  const d = document.createElement('dialog');
+  d.className = 'kd';
+  const here = OPEN_SPACE || SPACES[0].id;
+  d.innerHTML = `<form method="dialog"><h2>Import</h2>
+    <p class="muted" style="margin:0">Each document becomes a draft article you can check and publish, with its formatting, tables and pictures.</p>
+    <ul class="muted" style="margin:8px 0 0;padding-left:18px"><li><b>Word</b>: a .docx file</li><li><b>Confluence page</b>: the page saved as HTML (.html)</li>
+      <li><b>Confluence space</b>: Space settings → Export space → HTML, then the .zip it makes. Its page tree is kept.</li></ul>
+    <label class="f" for="imSpace">Into</label><select id="imSpace" style="width:100%">${SPACES.map(s => `<option value="${esc(s.id)}" ${s.id === here ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+    <label class="f" for="imFile">File</label><input type="file" id="imFile" accept=".docx,.html,.htm,.zip" required>
+    <div class="muted" id="imOut" style="margin-top:10px"></div>
+    <div class="notice" id="imErr" hidden style="margin-top:12px"></div>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" value="ok" id="imGo">Import</button></div></form>`;
+  document.body.append(d);
+  d.querySelector('form').onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const f = $('imFile').files[0]; if (!f) return;
+    const go = $('imGo'); go.disabled = true; go.textContent = 'Importing…'; $('imErr').hidden = true;
+    try {
+      const sid = $('imSpace').value;
+      const res = await fetch(`api/import?space=${encodeURIComponent(sid)}`, { method: 'POST', body: f,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name), 'X-Requested-With': 'nscale-admin' } });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.detail || res.statusText);
+      delete TREE[sid]; OPEN.add('s:' + sid); keepOpen(); loadSpaces();
+      $('imOut').innerHTML = `<b>Imported ${j.articles.length} article${j.articles.length === 1 ? '' : 's'} as drafts:</b><ul style="margin:6px 0 0;padding-left:18px;max-height:200px;overflow:auto">${j.articles.map(x => `<li><a href="#/a/${esc(x.id)}/edit">${esc(x.title)}</a></li>`).join('')}</ul>${j.skipped ? `<div>${j.skipped} more were left out (500 at a time).</div>` : ''}`;
+      if (j.articles.length === 1) { d.close(); location.hash = `#/a/${j.articles[0].id}/edit`; }
+    } catch (x) { $('imErr').textContent = x.message; $('imErr').hidden = false; }
+    go.disabled = false; go.textContent = 'Import';
+  };
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+}
+$('importNav').onclick = importDialog;
+
+/* ---------- Start ---------- */
+(async () => {
+  try {
+    ME = await api('me');
+    $('who').textContent = ME.email;
+    $('addSpace').hidden = !ME.admin;
+    $('sideTools').hidden = !ME.canEdit;
+    await loadSpaces();
+    await route();
+  } catch (x) { view().innerHTML = `<div class="empty"><b>Couldn't load the knowledge base</b><br>${esc(x.message)}</div>`; }
+})();
+window.cpRefresh = () => { TREE = {}; loadSpaces(); route(); };
+</script>
+</body>
+</html>

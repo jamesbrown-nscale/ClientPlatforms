@@ -30,13 +30,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import access, auth, changes, files, inbox, modules, recycle, tasks, team, workbook
+from . import access, auth, changes, files, inbox, kb, modules, recycle, tasks, team, workbook
 from .auth import User, require_user
 from .modules import BY_KEY, ValidationError
 from .store import Store
 
 BASE_PATH = os.environ.get("BASE_PATH", "").rstrip("/")
 TASKS_PATH = os.environ.get("TASKS_PATH", "/tasks").rstrip("/")
+KB_PATH = os.environ.get("KB_PATH", "/kb").rstrip("/")
 TEAM_PATH = os.environ.get("TEAM_PATH", "/team").rstrip("/")
 INBOX_PATH = os.environ.get("INBOX_PATH", "/inbox").rstrip("/")
 CHANGES_PATH = os.environ.get("CHANGES_PATH", "/changes").rstrip("/")
@@ -48,6 +49,7 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 auth.check_settings()
 store = Store(os.environ.get("DATABASE_PATH", "/data/projects.db"))
 tasks.setup(store, STATIC)
+kb.setup(store, STATIC)
 team.setup(store, STATIC)
 inbox.setup(store, STATIC)
 changes.setup(store, STATIC)
@@ -722,6 +724,12 @@ changes_app.include_router(changes.router)
 changes_app.include_router(recycle.router(lambda: store.bin, _bin_admin_of(auth.require_changes_user), tool="changes"))
 changes_app.add_exception_handler(HTTPException, _http_error)
 
+kb_app = FastAPI(title="Nscale Knowledge base", docs_url=None, redoc_url=None, openapi_url=None)
+kb_app.mount("/static", StaticFiles(directory=STATIC), name="static")
+kb_app.include_router(kb.router)
+kb_app.include_router(recycle.router(lambda: store.bin, kb.bin_admin, tool="kb"))
+kb_app.add_exception_handler(HTTPException, _http_error)
+
 _projects = app
 app = FastAPI(title="Nscale Projects and Tasks", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -731,7 +739,7 @@ def _healthz():
     return {"ok": True}
 
 
-for _path, _sub in ((TASKS_PATH, tasks_app), (TEAM_PATH, team_app), (INBOX_PATH, inbox_app), (CHANGES_PATH, changes_app),
+for _path, _sub in ((TASKS_PATH, tasks_app), (TEAM_PATH, team_app), (INBOX_PATH, inbox_app), (CHANGES_PATH, changes_app), (KB_PATH, kb_app),
                       (BASE_PATH, _projects)):
     if _path:
         app.add_api_route(_path, (lambda p: lambda: RedirectResponse(p + "/"))(_path), include_in_schema=False)
