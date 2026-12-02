@@ -29,6 +29,14 @@
   .pc .t { min-width: 0; flex: 1; }
   .pc b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pc .muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc .host { display: flex; align-items: center; gap: 4px; margin-top: 2px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text2); min-width: 0; }
+  .pc .host .hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .pc .host .cp { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--text2); cursor: pointer; flex-shrink: 0; }
+  .pc .host .cp:hover { background: var(--surface); color: var(--primary); }
+  .pc .host .cp:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .pc .host .cp.ok { color: #067647; }
+  .pc .host svg { width: 14px; height: 14px; }
+  .pc.focus .host { font-size: 13px; margin-top: 4px; }
   .pc .n { position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 700; color: var(--text2); background: var(--grey-fill); border-radius: 9px; padding: 0 7px; }
   .pc.small { width: 220px; padding: 7px 12px; opacity: .9; }
   .pc.small .av { width: 28px; height: 28px; font-size: 11px; }
@@ -114,11 +122,19 @@ function build(users) {
 }
 function chainLoops(u) { const seen = new Set(); let x = u; while (x) { if (seen.has(x.email)) return true; seen.add(x.email); x = bossOf(x); } return false; }
 
+const COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>';
+/* Their primary device's name (the hostname), with a copy button. Nothing when they have none, or it's gone. */
+function host(u) {
+  const d = u.primaryDevice, h = d && !d.missing && d.name;
+  return h ? `<span class="host"><span class="hn" title="Primary device">${esc(h)}</span><span class="cp" role="button" tabindex="0" data-copy="${esc(h)}" title="Copy ${esc(h)}" aria-label="Copy hostname ${esc(h)}">${COPY}</span></span>` : '';
+}
+
 function card(e, cls = '', extra = '') {
   const u = BY.get(e), n = (KIDS.get(e) || []).length;
   const sub = [u.title, u.division || u.department].filter(Boolean).join(' · ');
   return `<button type="button" class="pc ${cls} ${u.type === 'VIP' ? 'vip' : ''}" data-e="${esc(e)}" title="${esc(u.name + (sub ? '\n' + sub : ''))}">
-    <span class="av">${esc(initials(u.name))}</span><span class="t"><b>${esc(u.name)}</b><span class="muted">${esc(sub || u.email)}</span>${extra}</span>
+    <span class="av">${esc(initials(u.name))}</span><span class="t"><b>${esc(u.name)}</b><span class="muted">${esc(sub || u.email)}</span>${extra}${host(u)}</span>
     ${n && cls !== 'focus' ? `<span class="n" title="${n} direct report${n === 1 ? '' : 's'}, ${size(e)} in all">${n}</span>` : ''}</button>`;
 }
 
@@ -175,6 +191,17 @@ $('q').addEventListener('keydown', e => {
 });
 $('hits').addEventListener('mousedown', e => { const li = e.target.closest('li[data-e]'); if (li) { e.preventDefault(); focus(li.dataset.e); $('q').value = ''; hideHits(); } });
 $('q').addEventListener('blur', () => setTimeout(hideHits, 100));
+async function copy(el) {
+  try { await navigator.clipboard.writeText(el.dataset.copy); }
+  catch { const t = Object.assign(document.createElement('textarea'), { value: el.dataset.copy }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  el.innerHTML = TICK; el.classList.add('ok'); el.title = 'Copied';
+  setTimeout(() => { el.innerHTML = COPY; el.classList.remove('ok'); el.title = 'Copy ' + el.dataset.copy; }, 1500);
+}
+$('chart').addEventListener('click', e => { const c = e.target.closest('.cp[data-copy]'); if (c) { e.stopPropagation(); copy(c); } }, true);
+$('chart').addEventListener('keydown', e => {
+  const c = e.target.closest('.cp[data-copy]');
+  if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); copy(c); }
+});
 $('chart').addEventListener('click', e => { const b = e.target.closest('.pc[data-e]'); if (b && !b.classList.contains('focus')) focus(b.dataset.e); });
 $('top').onclick = () => focus(TOPS[0]);
 window.addEventListener('hashchange', () => { const e = decodeURIComponent(location.hash.slice(1)); if (e && e !== FOCUS && BY.has(e)) focus(e, false); });
