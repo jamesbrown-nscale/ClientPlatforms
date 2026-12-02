@@ -1373,11 +1373,10 @@ EXPORTS = {"all": ("All jobs", "Every job in the open plans."),
            "scheduled": ("Scheduled jobs", "Jobs with a start date, in date order.")}
 
 
-@router.get("/api/export.pdf")
-def export_pdf(which: str = "all", project: str = "", done: bool = False, user: User = Depends(require_task_user)):
-    """which: all, unassigned (nobody on it) or scheduled (has a start date). done=true keeps finished jobs
-    (and finished plans). project: just that project's plans. Plans you can't see aren't in it."""
-    from .export import build_pdf   # reportlab only loads when someone exports
+def _export_groups(which: str, project: str, done: bool, user: User) -> tuple[list[dict], dict]:
+    """The plans and their jobs for an export: which is all, unassigned (nobody on it) or scheduled (has a
+    start date). done=true keeps finished jobs (and finished plans). project: just that project's plans.
+    Plans you can't see aren't in it."""
     if which not in EXPORTS:
         raise HTTPException(422, "Export all, unassigned or scheduled jobs.")
     data = timeline(project=project, mine=False, done=done, user=user)
@@ -1391,6 +1390,14 @@ def export_pdf(which: str = "all", project: str = "", done: bool = False, user: 
             groups.append({**p, "jobs": jobs})
     if which == "scheduled":
         groups.sort(key=lambda g: (g["jobs"][0]["start"], g["ref"]))
+    return groups, data
+
+
+@router.get("/api/export.pdf")
+def export_pdf(which: str = "all", project: str = "", done: bool = False, user: User = Depends(require_task_user)):
+    """The jobs as an Nscale-styled PDF (see _export_groups for which ones)."""
+    from .export import build_pdf   # reportlab only loads when someone exports
+    groups, data = _export_groups(which, project, done, user)
     jobs = [j for g in groups for j in g["jobs"]]
     today = date.today().isoformat()
     late = sum(1 for j in jobs if j["status"] != "Done" and j["end"] and j["end"] < today)
@@ -1409,4 +1416,44 @@ def export_pdf(which: str = "all", project: str = "", done: bool = False, user: 
     pdf = build_pdf(groups, heading=title, sub=sub, counts=counts, footer=f"Nscale · Client Platforms · Team Planning · {title}", today=today)
     name = f"team-planning-{which}-{d.isoformat()}.pdf"
     return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+CSV_COLUMNS = ["Plan ref", "Plan", "Project", "Plan status", "Plan due", "Job", "Description", "Priority",
+               "Assigned to", "Emails", "Start", "End", "Working days", "Status", "Overdue", "Progress %",
+               "Sub jobs", "Sub jobs done", "Repeats"]
+
+
+def _csv_cell(v) -> str:
+    """Text for a CSV cell; a leading = + - @ is quoted so a spreadsheet doesn't run it as a formula."""
+    s = "" if v is None else str(v)
+    return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+
+@router.get("/api/export.csv")
+def export_csv(which: str = "all", project: str = "", done: bool = False, user: User = Depends(require_task_user)):
+    """The same jobs as the PDF, one row per job, to open in a spreadsheet."""
+    import csv
+    import io
+    groups, _ = _export_groups(which, project, done, user)
+    today = date.today().isoformat()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(CSV_COLUMNS)
+    for p in groups:
+        for j in p["jobs"]:
+            people = j.get("people") or []
+            late = j["status"] != "Done" and bool(j.get("end")) and j["end"] < today
+            dur = j.get("duration")
+            w.writerow([_csv_cell(x) for x in (
+                p.get("ref"), p.get("title"), p.get("project"), p.get("status"), p.get("due"),
+                j.get("title"), (j.get("description") or "").strip(), j.get("priority") or "",
+                ", ".join(x.get("name") or x.get("email", "") for x in people) or "Unassigned",
+                ", ".join(x.get("email", "") for x in people),
+                j.get("start"), j.get("end"), (dur if dur != int(dur) else int(dur)) if j.get("start") and dur else "",
+                j.get("status") or "To do", "Yes" if late else "", j.get("progress") or "",
+                len(j.get("subs") or []) or "", j.get("subsDone", 0) if j.get("subs") else "",
+                "Yes" if j.get("recur") else "")])
+    name = f"team-planning-{which}-{date.today().isoformat()}.csv"
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

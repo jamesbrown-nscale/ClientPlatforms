@@ -403,6 +403,11 @@
   .leavedlg .lact { display: flex; gap: 8px; margin-top: 18px; align-items: center; }
   .planmenu { position: absolute; z-index: 1000; min-width: 240px; max-width: 340px; max-height: 300px; overflow: auto; background: #FDFFF8; border: 1px solid var(--border); border-radius: 10px;
               box-shadow: 0 12px 32px rgba(4,14,39,.18); padding: 4px; }
+  .expmenu { position: absolute; z-index: 1000; min-width: 220px; background: #FDFFF8; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(4,14,39,.18); padding: 4px; }
+  .expmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 8px; cursor: pointer; font: inherit; color: var(--text); }
+  .expmenu button b { font-weight: 600; }
+  .expmenu button span { font-size: 12px; color: var(--text2); }
+  .expmenu button:hover, .expmenu button:focus { background: var(--surface); outline: none; }
   .planmenu .g { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); padding: 8px 8px 4px; }
   .planmenu button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
   .planmenu button:hover, .planmenu button:focus { background: var(--surface); outline: none; }
@@ -452,7 +457,7 @@
       <input type="search" id="q" placeholder="Search plans" aria-label="Search">
       <select id="jobSort" aria-label="Sort" hidden><option value="start">By start date</option><option value="plan">By plan</option><option value="person">By person</option><option value="status">By status</option></select>
       <select id="proj" aria-label="Project"><option value="">All projects</option></select>
-      <button class="btn" style="height:38px;flex-shrink:0" id="pdfBtn" type="button" title="Download the jobs as a PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>Export PDF</button>
+      <button class="btn" style="height:38px;flex-shrink:0" id="pdfBtn" type="button" title="Download the jobs as a PDF or CSV" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>Export<svg class="expchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;margin:0 -2px 0 2px"><path d="m6 9 6 6 6-6"/></svg></button>
     </div>
     <div class="rows" id="rows"><div class="empty">Loading…</div></div>
   </section>
@@ -468,7 +473,7 @@
         <button type="button" data-mode="list" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>List</span></button>
         <button type="button" data-mode="timeline" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M8 12h10M6 18h7"/></svg><span>Timeline</span></button>
       </div>
-      <button class="btn" id="pdfBtn2" type="button" title="Download the jobs as a PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>Export PDF</button>
+      <button class="btn" id="pdfBtn2" type="button" title="Download the jobs as a PDF or CSV" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>Export<svg class="expchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;margin:0 -2px 0 2px"><path d="m6 9 6 6 6-6"/></svg></button>
       <button class="btn" id="regBtn2" type="button" title="The team's standing duties (a ticket queue, a weekly check): set them up here, then give them to people from the + beside their name">Regular work</button>
       <button class="btn primary" id="newBtn2">New plan</button>
     </div>
@@ -1757,8 +1762,37 @@ async function regularDialog(opts = {}) {
 }
 
 /** Give regular work to someone (or change or remove it): first day, how long, how often and until when, a note. */
-/* Export PDF: which jobs (all, unassigned or scheduled), from the project picked on the page, as an Nscale-styled PDF. */
-function pdfDialog() {
+/* Export: the button opens a menu of PDF or CSV; each asks which jobs (all, unassigned or scheduled) from the
+   project picked on the page. PDF is Nscale-styled to share or print; CSV is one row per job, for a spreadsheet. */
+function exportMenu(btn) {
+  const was = document.querySelector('.expmenu');
+  was?.remove(); document.querySelectorAll('[aria-haspopup=menu][aria-expanded=true]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (was && was.dataset.for === btn.id) return;
+  const m = document.createElement('div');
+  m.className = 'expmenu'; m.setAttribute('role', 'menu'); m.dataset.for = btn.id;
+  m.innerHTML = `<button type="button" role="menuitem" data-fmt="pdf"><b>PDF</b><span>To share or print</span></button>
+    <button type="button" role="menuitem" data-fmt="csv"><b>CSV</b><span>One row per job, for a spreadsheet</span></button>`;
+  document.body.append(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = (r.bottom + scrollY + 6) + 'px';
+  m.style.left = Math.max(8, Math.min(r.right + scrollX - m.offsetWidth, scrollX + innerWidth - m.offsetWidth - 8)) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  const close = () => { m.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key, true); };
+  const out = e => { if (!m.contains(e.target) && !btn.contains(e.target)) close(); };
+  const key = e => {
+    const items = [...m.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); close(); btn.focus(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+  };
+  document.addEventListener('mousedown', out, true);
+  document.addEventListener('keydown', key, true);
+  m.addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (!b) return; close(); pdfDialog(b.dataset.fmt); });
+  m.querySelector('button').focus();
+}
+
+function pdfDialog(fmt = 'pdf') {
+  const F = fmt === 'csv' ? { name: 'CSV', what: 'The jobs, one row each, as a CSV to open in a spreadsheet', file: 'team-planning.csv' }
+                          : { name: 'PDF', what: 'The jobs, plan by plan, as a PDF to share or print', file: 'team-planning.pdf' };
   document.querySelector('dialog.leavedlg')?.remove();
   const proj = MODE === 'timeline' ? $('calProj') : $('proj'), pname = proj.value ? proj.options[proj.selectedIndex].text : '';
   let last = 'all';
@@ -1767,8 +1801,8 @@ function pdfDialog() {
   const d = document.createElement('dialog');
   d.className = 'leavedlg pdfdlg';
   d.innerHTML = `<form method="dialog">
-      <h2>Export PDF</h2>
-      <p class="muted" style="margin:0">The jobs, plan by plan, as a PDF to share or print${pname ? `, from ${esc(pname)}` : ''}.</p>
+      <h2>Export ${F.name}</h2>
+      <p class="muted" style="margin:0">${F.what}${pname ? `, from ${esc(pname)}` : ''}.</p>
       <div class="pick" role="radiogroup" aria-label="Which jobs">
         ${opt('all', 'All', 'Every job in the open plans.')}
         ${opt('unassigned', 'Unassigned', 'Jobs nobody has been given yet.')}
@@ -1776,7 +1810,7 @@ function pdfDialog() {
       </div>
       <label class="chk"><input type="checkbox" id="pdfDone"> Include finished jobs</label>
       <div class="notice" id="pdfErr" hidden style="margin-top:12px"></div>
-      <div class="lact"><button class="btn primary small" value="go">Download PDF</button><button class="btn small" value="cancel" formnovalidate>Cancel</button></div>
+      <div class="lact"><button class="btn primary small" value="go">Download ${F.name}</button><button class="btn small" value="cancel" formnovalidate>Cancel</button></div>
     </form>`;
   document.body.append(d);
   d.querySelector('form').onsubmit = async e => {
@@ -1785,16 +1819,16 @@ function pdfDialog() {
     const which = d.querySelector('input[name=which]:checked').value, btn = e.submitter;
     try { localStorage.setItem('cp.pdf.which', which); } catch {}
     const q = new URLSearchParams({ which, project: proj.value || '', done: $('pdfDone').checked ? 'true' : 'false' });
-    btn.disabled = true; btn.textContent = 'Making the PDF…';
+    btn.disabled = true; btn.textContent = `Making the ${F.name}…`;
     try {
-      const res = await fetch('api/export.pdf?' + q, { cache: 'no-store' });
+      const res = await fetch(`api/export.${fmt}?` + q, { cache: 'no-store' });
       if (res.status === 401) { location.reload(); return; }
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.detail || res.statusText); }
       const url = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement('a'), { href: url, download: (res.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'team-planning.pdf' });
+      const a = Object.assign(document.createElement('a'), { href: url, download: (res.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || F.file });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
       d.close();
-    } catch (x) { $('pdfErr').textContent = x.message; $('pdfErr').hidden = false; btn.disabled = false; btn.textContent = 'Download PDF'; }
+    } catch (x) { $('pdfErr').textContent = x.message; $('pdfErr').hidden = false; btn.disabled = false; btn.textContent = `Download ${F.name}`; }
   };
   d.addEventListener('close', () => d.remove());
   d.showModal();
@@ -2105,7 +2139,7 @@ async function addJobOn(pid, day, assignee = '') {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ACT_OPEN && !document.querySelector('.cp-mention:not([hidden]), dialog[open]')) closeActivity(); });
   $('newBtn').onclick = newTask; $('newBtn2').onclick = newTask;
   $('regBtn').onclick = () => regularDialog(); $('regBtn2').onclick = () => regularDialog();
-  $('pdfBtn').onclick = $('pdfBtn2').onclick = pdfDialog;
+  $('pdfBtn').onclick = $('pdfBtn2').onclick = e => exportMenu(e.currentTarget);
   if (/^\d{4}-\d{2}-\d{2}$/.test(fromHash.get('from') || '')) {
     RS = fromHash.get('from'); const z = Number(fromHash.get('zoom')); DW = z >= ZOOMS[0] && z <= 400 ? z : 34; FIT = WEEKS = false; RE = RS;
   }

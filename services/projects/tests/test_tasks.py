@@ -536,3 +536,22 @@ def test_export_pdf(c, monkeypatch):
     c.get("/tasks/api/export.pdf", headers=AMY, params={"which": "all", "project": pid})
     assert jobs() == [("Hidden", ["Nobody else sees this"])] and "Secret" in got["sub"]
     assert w["id"]
+
+
+def test_export_csv(c):
+    import csv
+    import io
+    a = new(c, title="Discovery")
+    c.post(f"/tasks/api/tasks/{a['id']}/jobs", headers=AMY, json={"title": "Interviews", "start": "2026-11-18", "duration": 2, "assignee": "bob.smith@nscale.com"})
+    c.post(f"/tasks/api/tasks/{a['id']}/jobs", headers=AMY, json={"title": "=HYPERLINK(1)"})
+    r = c.get("/tasks/api/export.csv", headers=AMY, params={"which": "all"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    assert 'filename="team-planning-all-' in r.headers["content-disposition"]
+    rows = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
+    got = {x["Job"]: x for x in rows}
+    assert got["Interviews"]["Plan"] == "Discovery" and got["Interviews"]["Emails"] == "bob.smith@nscale.com"
+    assert got["Interviews"]["Start"] == "2026-11-18" and got["Interviews"]["Working days"] == "2"
+    assert got["'=HYPERLINK(1)"]["Assigned to"] == "Unassigned"          # a formula is written as text
+    r = c.get("/tasks/api/export.csv", headers=AMY, params={"which": "unassigned"})
+    assert [x["Job"] for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")))] == ["'=HYPERLINK(1)"]
+    assert c.get("/tasks/api/export.csv", headers=AMY, params={"which": "nope"}).status_code == 422
