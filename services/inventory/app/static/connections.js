@@ -27,6 +27,7 @@
         ['<code>Delete Mobile Devices</code>', 'Deletes the iPhone or iPad once its erase is confirmed', ['Device retirement']],
       ],
       fields: [['url', 'Jamf Pro address', 'https://yourcompany.jamfcloud.com', 'text'], ['clientId', 'Client ID', '', 'text']],
+      licences: true,
       help: `<ol>
         <li>In Jamf Pro, go to <b>Settings → System → API roles and clients</b>.</li>
         <li>Under <b>API Roles</b>, make a role (e.g. "Client Platforms") with <b>Read Computers</b> and <b>Read Mobile Devices</b>.
@@ -42,6 +43,7 @@
         ['<code>DeviceManagementManagedDevices.Read.All</code>', 'Reads every managed device for the Devices page. Not needed if it has ReadWrite.All', ['Devices']],
         ['<code>DeviceManagementManagedDevices.ReadWrite.All</code>', 'Reads devices, and deletes a leaver\'s device once its wipe is confirmed', ['Devices', 'Device retirement']],
         ['<code>DeviceManagementManagedDevices.PrivilegedOperations.All</code>', 'Sends the wipe', ['Device retirement']],
+        ['<code>Organization.Read.All</code>', 'Reads how many licences include Intune, and how many are used', ['Dashboard']],
       ],
       fields: [['tenantId', 'Directory (tenant) ID', '00000000-0000-0000-0000-000000000000', 'text'], ['clientId', 'Application (client) ID', '', 'text']],
       help: `<ol>
@@ -65,7 +67,7 @@
   .cx .status.err { background: #FDECEC; color: #B42318; }
   .cx .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; max-width: 760px; }
   .cx label.l { display: block; font-weight: 600; margin: 14px 0 6px; }
-  .cx input[type=text], .cx input[type=url], .cx input[type=password] { width: 100%; height: 40px; background: #fff; border: 1px solid #C1CFF7; border-radius: 8px; padding: 0 12px; outline: none; font: inherit; }
+  .cx input[type=text], .cx input[type=url], .cx input[type=password], .cx input[type=number] { width: 100%; height: 40px; background: #fff; border: 1px solid #C1CFF7; border-radius: 8px; padding: 0 12px; outline: none; font: inherit; }
   .cx input:focus { border-color: #0F41F3; box-shadow: 0 0 0 3px rgba(15,65,243,.12); }
   .cx .hint { color: #3B404E; font-size: 12.5px; margin-top: 4px; }
   .cx .check { display: flex; gap: 8px; align-items: center; margin-top: 14px; cursor: pointer; }
@@ -146,6 +148,11 @@
           <div><label class="l" for="cx-${c.kind}-secret">Client secret</label>
             <input id="cx-${c.kind}-secret" data-k="secret" type="password" autocomplete="new-password" placeholder="${c.hasSecret ? 'Saved: leave blank to keep it' : ''}">
             <div class="hint">${c.hasSecret ? 'Kept encrypted. Type a new one only to replace it.' : 'Kept encrypted, and never shown again.'}</div></div>
+          ${info.licences ? `<div><label class="l" for="cx-${c.kind}-mac">Licences: Macs</label>
+            <input id="cx-${c.kind}-mac" data-k="macLicences" type="number" min="0" value="${esc(c.macLicences ?? '')}">
+            <div class="hint">Jamf has no API for these: copy them from Jamf Pro → Settings → System → Activation Code. Shown on the dashboard.</div></div>
+          <div><label class="l" for="cx-${c.kind}-mobile">Licences: iPhones and iPads</label>
+            <input id="cx-${c.kind}-mobile" data-k="mobileLicences" type="number" min="0" value="${esc(c.mobileLicences ?? '')}"></div>` : ''}
         </div>
         <label class="check"><input type="checkbox" data-k="enabled" ${!c.connected || c.enabled ? 'checked' : ''}> ${EVERY <= 0 ? 'Include in Sync now' : 'Sync automatically, every ' + (EVERY >= 60 && EVERY % 60 === 0 ? (EVERY === 60 ? 'hour' : EVERY / 60 + ' hours') : EVERY + ' minutes')}</label>
         <div class="row">
@@ -173,6 +180,7 @@
         const body = { clientId: val('clientId').value, enabled: val('enabled').checked, secret: val('secret').value || null };
         if (val('url')) body.url = val('url').value;
         if (val('tenantId')) body.tenantId = val('tenantId').value;
+        for (const k of ['macLicences', 'mobileLicences']) if (val(k)) body[k] = val(k).value === '' ? null : +val(k).value;
         btn.disabled = true;
         try {
           ITEMS = (await api(`${API}/${kind}`, { method: 'PUT', body: JSON.stringify(body) })).items;

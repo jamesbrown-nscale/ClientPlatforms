@@ -87,6 +87,7 @@ class Store:
                     last_count INTEGER, last_note TEXT DEFAULT '', updated_at TEXT, updated_by TEXT DEFAULT '');
                 CREATE TABLE IF NOT EXISTS stamps (
                     key TEXT PRIMARY KEY, as_of TEXT NOT NULL, name TEXT DEFAULT '', set_by TEXT DEFAULT '', set_at TEXT);
+                CREATE TABLE IF NOT EXISTS facts (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
             """)
             U, R, L = self.U, self.R, self.L
             db.executescript(f"""
@@ -319,6 +320,21 @@ class Store:
     def clear_stamp(self, key: str) -> None:
         with self._lock, self._db() as db:
             db.execute("DELETE FROM stamps WHERE key = ?", (key,))
+
+    # ----- facts: things read alongside a sync (Intune's licences), for the dashboard -----
+
+    def fact(self, key: str) -> dict | None:
+        with self._db() as db:
+            r = db.execute("SELECT value, at FROM facts WHERE key = ?", (key,)).fetchone()
+        return {**json.loads(r["value"]), "at": r["at"]} if r else None
+
+    def set_fact(self, key: str, value: dict | None) -> None:
+        with self._lock, self._db() as db:
+            if value is None:
+                db.execute("DELETE FROM facts WHERE key = ?", (key,))
+            else:
+                db.execute("INSERT INTO facts (key, value, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+                           "at = excluded.at", (key, json.dumps(value), now()))
 
     def connection(self, kind: str) -> dict | None:
         with self._db() as db:

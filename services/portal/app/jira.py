@@ -154,3 +154,15 @@ def attach(client: httpx.Client, url: str, email: str, token: str, key: str, nam
               auth=(email, token), headers={"Accept": "application/json", "X-Atlassian-Token": "no-check"})
     if r.status_code >= 400:
         raise JiraError(f"Jira didn't take the attachment on {key} ({r.status_code})." + (f" {_why(r)}" if _why(r) else ""))
+
+
+def count(client: httpx.Client, url: str, email: str, token: str, jql: str) -> int:
+    """How many tickets match (Jira Cloud's approximate count: exact for small numbers)."""
+    r = _send(client, "POST", f"{url}/rest/api/3/search/approximate-count", "a count", json={"jql": jql},
+              auth=(email, token), headers={"Accept": "application/json"})
+    if r.status_code >= 400:
+        raise JiraError(f"Jira answered {r.status_code} counting tickets." + (f" {_why(r)}" if _why(r) else ""))
+    try:
+        return int(r.json().get("count") or 0)
+    except (ValueError, TypeError):
+        raise JiraError("Jira didn't answer with a count.")

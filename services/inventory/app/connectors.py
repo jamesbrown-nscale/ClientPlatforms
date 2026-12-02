@@ -236,6 +236,27 @@ def intune_devices(client: httpx.Client, settings: dict, secret: str) -> tuple[l
     return devices, []
 
 
+def intune_licences(client: httpx.Client, settings: dict, secret: str) -> dict:
+    """Licences that include Intune (any subscription with an INTUNE_A service plan: Intune Plan 1, EMS, Microsoft
+    365 E3/E5/Business Premium …): {total, used, skus: [{name, total, used}]}. Needs the Graph application
+    permission Organization.Read.All (or LicenseAssignment.Read.All); raises SyncError if it isn't given."""
+    token = intune_token(client, settings, secret)
+    r = _call(client, "Microsoft Graph", "GET", f"{GRAPH}/v1.0/subscribedSkus",
+              params={"$select": "skuPartNumber,capabilityStatus,consumedUnits,prepaidUnits,servicePlans"},
+              headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    if r.status_code == 403:
+        raise SyncError("Intune licences weren't read: give the app the Graph application permission Organization.Read.All.")
+    _fail(r, "Microsoft Graph", "reading licences")
+    skus = []
+    for s in (_json(r, "Microsoft Graph") or {}).get("value") or []:
+        plans = {_s(p.get("servicePlanName")).upper() for p in s.get("servicePlans") or []}
+        if not any(p.startswith("INTUNE_A") for p in plans) or _s(s.get("capabilityStatus")) not in ("", "Enabled", "Warning"):
+            continue
+        total = int(((s.get("prepaidUnits") or {}).get("enabled")) or 0)
+        skus.append({"name": _s(s.get("skuPartNumber")), "total": total, "used": int(s.get("consumedUnits") or 0)})
+    return {"total": sum(x["total"] for x in skus), "used": sum(x["used"] for x in skus), "skus": skus}
+
+
 READERS = {"jamf": jamf_devices, "intune": intune_devices}
 TOKENS = {"jamf": jamf_token, "intune": intune_token}
 

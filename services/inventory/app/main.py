@@ -135,6 +135,12 @@ def sync(kind: str) -> dict:
         with make_client() as client:
             rows, notes = connectors.READERS[kind](client, conn["settings"], secret)
         count = store.replace_devices(PLATFORMS[kind], rows)
+        if kind == "intune":   # licences that include Intune, for the dashboard; a missing permission is only a note
+            try:
+                with make_client() as client:
+                    store.set_fact("licences:intune", connectors.intune_licences(client, conn["settings"], secret))
+            except SyncError as e:
+                notes.append(str(e))
         note = " ".join(notes)
         store.sync_result(kind, count, note=note)
         log.info(json.dumps({"severity": "INFO", "message": f"{PLATFORMS[kind]} sync: {count} devices", "note": note}))
@@ -263,6 +269,7 @@ def _connections_view(full: bool = False) -> list[dict]:
         if full:
             s = (c or {}).get("settings") or {}
             v |= {"url": s.get("url", ""), "tenantId": s.get("tenant_id", ""), "clientId": s.get("client_id", ""),
+                  "macLicences": s.get("mac_licences"), "mobileLicences": s.get("mobile_licences"),
                   "hasSecret": bool(c and c["has_secret"]), "updatedAt": c and c["updated_at"], "updatedBy": (c or {}).get("updated_by", "")}
         out.append(v)
     return out
@@ -346,6 +353,8 @@ class ConnectionIn(BaseModel):
     clientId: str = Field(min_length=1, max_length=300)
     secret: str | None = Field(None, max_length=2000)   # None keeps the saved one
     enabled: bool = True
+    macLicences: int | None = Field(None, ge=0, le=10_000_000)      # Jamf: from Settings → System → Activation Code
+    mobileLicences: int | None = Field(None, ge=0, le=10_000_000)
 
 
 def _kind(kind: str) -> str:
@@ -363,7 +372,8 @@ def get_connections(user: User = Depends(auth.devices_admin)):
 def put_connection(kind: str, body: ConnectionIn, user: User = Depends(auth.devices_admin)):
     _kind(kind)
     if kind == "jamf":
-        settings = {"url": connectors.jamf_url(body.url), "client_id": body.clientId.strip()}
+        settings = {"url": connectors.jamf_url(body.url), "client_id": body.clientId.strip(),
+                    "mac_licences": body.macLicences, "mobile_licences": body.mobileLicences}
     else:
         settings = {"tenant_id": connectors.tenant_id(body.tenantId), "client_id": body.clientId.strip()}
     old = store.connection(kind)
@@ -1646,6 +1656,25 @@ def internal_user(email: str):
         raise HTTPException(404, "Not a user.")
     v = next(x for x in _users() if x["email"] == u["email"])
     return {k: v[k] for k in ("email", "name", "title", "department", "division", "manager", "managerName")}
+
+
+@app.get("/internal/dashboard", include_in_schema=False)
+def internal_dashboard():
+    """For the portal's dashboard: devices in Jamf and Intune, and their licences."""
+    out = {}
+    devs = store.devices()
+    for kind, name in PLATFORMS.items():
+        c = store.connection(kind)
+        mine = [d for d in devs if d["platform"] == name]
+        v = {"connected": bool(c), "devices": len(mine), "computers": sum(d["kind"] == "computer" for d in mine),
+             "mobiles": sum(d["kind"] == "mobile" for d in mine), "lastSync": c and c["last_ok"], "error": (c and c["last_error"]) or ""}
+        if kind == "jamf":
+            s = (c or {}).get("settings") or {}
+            v["licences"] = {"mac": s.get("mac_licences"), "mobile": s.get("mobile_licences")}
+        else:
+            v["licences"] = store.fact("licences:intune")
+        out[kind] = v
+    return out
 
 
 @app.get("/healthz", include_in_schema=False)

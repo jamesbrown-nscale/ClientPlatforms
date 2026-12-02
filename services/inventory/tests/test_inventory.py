@@ -963,3 +963,38 @@ def test_remove_users_csv(c):
     left = [i["id"] for i in items if i["kind"] == "left"]
     assert c.post("/users/api/review/act", headers=UE, json={"ids": left, "action": "accept"}).json()["deleted"] == 2
     assert [u["email"] for u in c.get("/users/api/users", headers=UV).json()["items"]] == ["cat@nscale.com"]
+
+
+def test_dashboard_numbers(c, fake, monkeypatch):
+    """/internal/dashboard (for the portal): devices in Jamf and Intune, Jamf's licences as typed on its card, and the
+    licences that include Intune, read from Graph with each sync (a missing permission is only a note)."""
+    orig = fake.__call__
+    skus = {"value": [
+        {"skuPartNumber": "SPE_E5", "capabilityStatus": "Enabled", "consumedUnits": 140, "prepaidUnits": {"enabled": 150},
+         "servicePlans": [{"servicePlanName": "INTUNE_A"}, {"servicePlanName": "EXCHANGE_S_ENTERPRISE"}]},
+        {"skuPartNumber": "INTUNE_A", "capabilityStatus": "Enabled", "consumedUnits": 12, "prepaidUnits": {"enabled": 50},
+         "servicePlans": [{"servicePlanName": "INTUNE_A"}]},
+        {"skuPartNumber": "POWER_BI_PRO", "capabilityStatus": "Enabled", "consumedUnits": 30, "prepaidUnits": {"enabled": 40},
+         "servicePlans": [{"servicePlanName": "BI_AZURE_P2"}]}]}
+    state = {"skus": 200}
+
+    def with_skus(req):
+        if req.url.path == "/v1.0/subscribedSkus":
+            fake.calls.append((req.method, str(req.url)))
+            return httpx.Response(state["skus"], json=skus if state["skus"] == 200 else {})
+        return orig(req)
+    monkeypatch.setattr(main, "make_client", lambda: httpx.Client(transport=httpx.MockTransport(with_skus)))
+    r = c.put("/devices/api/connections/jamf", headers=DA,
+              json={"url": "nscale.jamfcloud.com", "clientId": "abc", "secret": "jamf-secret", "macLicences": 250, "mobileLicences": 60})
+    assert r.status_code == 200 and next(i for i in r.json()["items"] if i["kind"] == "jamf")["macLicences"] == 250
+    assert c.post("/devices/api/connections/jamf/test", headers=DA).json()["ok"]
+    assert connect_intune(c).status_code == 200
+    assert c.post("/devices/api/connections/intune/test", headers=DA).json()["ok"]
+    d = c.get("/internal/dashboard").json()
+    assert (d["jamf"]["devices"], d["jamf"]["computers"], d["jamf"]["licences"]) == (3, 3, {"mac": 250, "mobile": 60})
+    assert (d["intune"]["devices"], d["intune"]["computers"], d["intune"]["mobiles"]) == (2, 1, 1)
+    assert (d["intune"]["licences"]["total"], d["intune"]["licences"]["used"]) == (200, 152)   # Power BI isn't Intune
+    # Without the permission, the sync still works and says what's missing.
+    state["skus"] = 403
+    r = main.sync("intune")
+    assert r["ok"] and "Organization.Read.All" in r["note"]

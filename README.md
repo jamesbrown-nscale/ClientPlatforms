@@ -167,6 +167,10 @@ Access is its own (Settings → Permissions): view to see and download, edit to 
 
 The package format is checked by decrypting it again in the tests. It hasn't been uploaded to Intune from here. The first time, upload one in the Intune admin center (Apps → Windows → Add → Windows app (Win32)) and check it installs.
 
+## Dashboard
+
+The home page shows, for people who can use Devices, **Jamf Pro** and **Microsoft Intune**: how many devices (computers and phones), when they last synced, and licences used against bought. Jamf has no API for its licence count, so the Mac and iPhone/iPad numbers are typed on the Jamf card (from Jamf Pro → Settings → System → Activation Code). Intune's are read from Microsoft Graph with each sync (every subscription that includes Intune; the app needs **Organization.Read.All**). For everyone, the **Client Platforms queue**: open tickets, new this week and closed this week (from Monday, UK time) in the project on the Jira card, each opening that search in Jira. Device numbers are kept for a minute and Jira's for five.
+
 ## Devices
 
 Every device in **Jamf Pro** (Macs, and iPhones and iPads) and **Microsoft Intune** (Windows PCs, Macs and phones), read only, with its make, model, OS and version, platform (Jamf or Intune), serial, who it's assigned to, its last check-in, and whose primary device it is on the Users page. Search, filter by platform or OS, sort by any column, and click a device for its details. *Download CSV* gives the list.

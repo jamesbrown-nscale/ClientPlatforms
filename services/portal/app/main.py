@@ -338,6 +338,83 @@ def index(request: Request):
                         headers={"Cache-Control": "no-store"})
 
 
+# ---------- The dashboard's numbers ----------
+# Devices and licences come from the inventory service, inside the stack (INVENTORY_URL, /internal/dashboard),
+# for people who can use Devices. The Jira queue is the project on the Jira card (Settings → Connections →
+# Integrations), for everyone. Both are kept for a short while so the page stays quick.
+
+INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://inventory:8080").rstrip("/")
+_CACHE: dict[str, tuple[float, object]] = {}
+
+
+def _cached(key: str, seconds: int, fn):
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < seconds:
+        return hit[1]
+    value = fn()
+    _CACHE[key] = (time.time(), value)
+    return value
+
+
+def inventory_client() -> httpx.Client:
+    return httpx.Client(timeout=4, follow_redirects=False)
+
+
+def _devices_numbers():
+    try:
+        with inventory_client() as client:
+            r = client.get(f"{INVENTORY_URL}/internal/dashboard")
+        r.raise_for_status()
+        return r.json()
+    except (httpx.HTTPError, ValueError):
+        return {"error": "Couldn't reach Devices just now."}
+
+
+def week_start() -> str:
+    """Monday of this week, in the UK, as Jira wants it in JQL."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("Europe/London")).date()
+    except Exception:   # no time zone data in the image: UTC is within an hour of it
+        today = datetime.now(timezone.utc).date()
+    return (today - timedelta(days=today.weekday())).isoformat()
+
+
+def _jira_numbers(j: dict) -> dict:
+    p, since = j["project"], week_start()
+    queries = {"open": f'project = "{p}" AND statusCategory != Done',
+               "new": f'project = "{p}" AND created >= "{since}"',
+               "closed": f'project = "{p}" AND statusCategory = Done AND statusCategoryChangedDate >= "{since}"'}
+    token = jira.unseal(j.get("token", ""), access.AUTH_SECRET)
+    out = {"project": p, "since": since, "url": j["url"]}
+    try:
+        with jira_client() as client:
+            for k, q in queries.items():
+                out[k] = {"count": jira.count(client, j["url"], j["email"], token, q), "link": f"{j['url']}/issues/?jql={quote(q)}"}
+    except jira.JiraError as e:
+        out["error"] = str(e)
+    return out
+
+
+@app.get("/api/dashboard")
+def dashboard(request: Request):
+    user = current(request)
+    if not user:
+        raise HTTPException(401, "Sign in first.")
+    out: dict = {"canSettings": bool(user.get("perms")) or level(user, "devices") == "admin"}
+    if can_use(user, "devices"):
+        out["devices"] = _cached("devices", 60, _devices_numbers)
+    j = db.setting("jira")
+    if not j:
+        out["jira"] = {"connected": False}
+    elif not j.get("project"):
+        out["jira"] = {"connected": True, "project": ""}
+    else:
+        out["jira"] = {"connected": True, **_cached(f"jira:{j['project']}:{j.get('updatedAt')}", 300, lambda: _jira_numbers(j))}
+    return out
+
+
 @app.get("/settings")
 def settings_page(request: Request):
     if not current(request):
@@ -1009,6 +1086,27 @@ PAGE = """<!doctype html>
   .tile span { color:var(--text2); }
   .tile i { font-style:normal; color:var(--primary); font-weight:600; margin-top:10px; }
   footer { color:var(--text2); font-size:12.5px; margin-top:40px; }
+  .dash { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:16px; margin-bottom:32px; }
+  .dcard { background:var(--bg); border:1px solid var(--surface); border-radius:14px; padding:20px 22px; display:flex; flex-direction:column; gap:12px; }
+  .dcard h2 { margin:0; font-size:15px; font-weight:600; display:flex; align-items:center; gap:10px; }
+  .dcard h2 .ic { width:32px; height:32px; margin:0; border-radius:8px; } .dcard h2 .ic svg { width:18px; height:18px; }
+  .dcard h2 a { margin-left:auto; font-size:12.5px; font-weight:600; color:var(--primary); text-decoration:none; }
+  .big { font-size:34px; font-weight:600; line-height:1; font-variant-numeric:tabular-nums; }
+  .big small { font-size:14px; font-weight:400; color:var(--text2); margin-left:6px; }
+  .dsub { color:var(--text2); font-size:13px; margin-top:-4px; }
+  .lic { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .lic .row { display:flex; justify-content:space-between; gap:8px; } .lic b { font-variant-numeric:tabular-nums; }
+  .meter { height:8px; border-radius:999px; background:#ECEEF3; overflow:hidden; } .meter i { display:block; height:100%; background:var(--primary); border-radius:999px; }
+  .meter.full i { background:#B42318; } .meter.near i { background:#B07A10; }
+  .dnote { font-size:12.5px; color:var(--text2); background:var(--page); border-radius:8px; padding:8px 10px; }
+  .dnote.err { color:#B42318; background:#FDECEC; }
+  .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  .stat { display:block; border:1px solid var(--surface); border-radius:10px; padding:12px; color:inherit; text-decoration:none; }
+  a.stat:hover { border-color:var(--primary); }
+  .stat b { display:block; font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .stat span { font-size:12.5px; color:var(--text2); }
+  .stat.new b { color:var(--primary); } .stat.closed b { color:#12805C; }
+  .skel { color:var(--text2); }
   @media (max-width:600px) { .bar { padding:0 16px; } .bar .app { display:none; } main { padding:32px 16px 48px; } h1 { font-size:24px; }
     .tiles { grid-template-columns:1fr; } }
 </style></head><body>
@@ -1017,5 +1115,59 @@ PAGE = """<!doctype html>
 <main>
   <h1>Hi {{FIRST}}</h1>
   <p class="sub">Your Client Platforms dashboard. Open a tool from the menu on the left.</p>
+  <div class="dash" id="dash"><div class="dcard skel">Loading…</div></div>
   {{TILES}}
-</main></body></html>"""
+</main>
+<script>
+(() => {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const n = v => Number(v || 0).toLocaleString();
+  const when = s => s ? new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const ICON = {
+    jamf: '<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+    intune: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+    jira: '<path d="M12 2 2 12l10 10 10-10z"/><path d="m12 7-5 5 5 5 5-5z"/>',
+  };
+  const ic = k => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg></span>`;
+  function meter(label, used, total) {
+    if (!total) return '';
+    const pct = Math.min(100, Math.round(used * 100 / total));
+    return `<div class="lic"><div class="row"><span>${label}</span><span><b>${n(used)}</b> of ${n(total)} used</span></div>
+      <div class="meter ${pct >= 100 ? 'full' : pct >= 90 ? 'near' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${used}" aria-label="${esc(label)}"><i style="width:${pct}%"></i></div></div>`;
+  }
+  function deviceCard(key, title, d, settings) {
+    if (!d || !d.connected) return `<section class="dcard"><h2>${ic(key)}${title}</h2><div class="dnote">Not connected.${settings ? ' <a href="/settings#connections">Connect it</a>.' : ''}</div></section>`;
+    const L = d.licences || {};
+    let lic;
+    if (key === 'jamf') {
+      lic = (L.mac || L.mobile) ? meter('Mac licences', d.computers, L.mac) + meter('iPhone and iPad licences', d.mobiles, L.mobile)
+        : `<div class="dnote">Licences not set: Jamf has no API for them, so they're typed on the Jamf card${settings ? ' in <a href="/settings#connections">Settings → Connections</a>' : ''}.</div>`;
+    } else {
+      lic = L.total ? meter('Licences that include Intune', L.used, L.total)
+        : `<div class="dnote">Licences not read yet: the Intune app needs the Graph permission Organization.Read.All.</div>`;
+    }
+    return `<section class="dcard"><h2>${ic(key)}${title}<a href="/devices/">Devices →</a></h2>
+      <div class="big">${n(d.devices)}<small>devices</small></div>
+      <div class="dsub">${n(d.computers)} computer${d.computers === 1 ? '' : 's'} · ${n(d.mobiles)} phone${d.mobiles === 1 ? '' : 's'} and tablets${d.lastSync ? ' · synced ' + esc(when(d.lastSync)) : ''}</div>
+      ${lic}${d.error ? `<div class="dnote err">Last sync: ${esc(d.error)}</div>` : ''}</section>`;
+  }
+  function jiraCard(j, settings) {
+    const head = `<h2>${ic('jira')}Client Platforms queue${j.project ? ` <span class="dsub" style="margin:0">${esc(j.project)}</span>` : ''}</h2>`;
+    if (!j.connected) return `<section class="dcard">${head}<div class="dnote">Jira isn't connected.${settings ? ' <a href="/settings#connections">Connect it</a>.' : ''}</div></section>`;
+    if (!j.project) return `<section class="dcard">${head}<div class="dnote">Set the project key on the Jira card${settings ? ' in <a href="/settings#connections">Settings → Connections</a>' : ''}.</div></section>`;
+    if (j.error) return `<section class="dcard">${head}<div class="dnote err">${esc(j.error)}</div></section>`;
+    const stat = (k, label, cls) => `<a class="stat ${cls}" href="${esc(j[k].link)}" target="_blank" rel="noopener"><b>${n(j[k].count)}</b><span>${label}</span></a>`;
+    return `<section class="dcard">${head}<div class="stats">${stat('open', 'Open', '')}${stat('new', 'New this week', 'new')}${stat('closed', 'Closed this week', 'closed')}</div>
+      <div class="dsub">This week is from Monday ${esc(new Date(j.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}.</div></section>`;
+  }
+  fetch('/api/dashboard', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+    const cards = [];
+    if (d.devices) {
+      if (d.devices.error && !d.devices.jamf) cards.push(`<section class="dcard"><h2>Devices</h2><div class="dnote err">${esc(d.devices.error)}</div></section>`);
+      else cards.push(deviceCard('jamf', 'Jamf Pro', d.devices.jamf, d.canSettings), deviceCard('intune', 'Microsoft Intune', d.devices.intune, d.canSettings));
+    }
+    cards.push(jiraCard(d.jira || {}, d.canSettings));
+    document.getElementById('dash').innerHTML = cards.join('');
+  }).catch(() => { document.getElementById('dash').hidden = true; });
+})();
+</script></body></html>"""

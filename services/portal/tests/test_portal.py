@@ -525,3 +525,51 @@ def test_jira_for_other_services(c, monkeypatch):
                content=b"a,b\n1,2\n")
     assert r.json() == {"ok": True}
     assert seen[-1][2] == "no-check" and b'filename="RT-0001-log.csv"' in seen[-1][3] and b"a,b" in seen[-1][3]
+
+
+def test_dashboard_numbers(c, monkeypatch):
+    """The dashboard: Jamf and Intune devices and licences (from the inventory service, for people with Devices), and
+    the Jira queue's open, new and closed this week (for everyone)."""
+    import json as j
+    import httpx
+    from app import main
+
+    main._CACHE.clear()
+    asked = []
+
+    def stack(req: httpx.Request):
+        if req.url.host == "inventory":
+            return httpx.Response(200, json={"jamf": {"connected": True, "devices": 214, "computers": 180, "mobiles": 34,
+                                                      "licences": {"mac": 250, "mobile": 60}},
+                                             "intune": {"connected": True, "devices": 388, "computers": 312, "mobiles": 76,
+                                                        "licences": {"total": 200, "used": 152}}})
+        if req.url.path == "/rest/api/3/myself":
+            return httpx.Response(200, json={"displayName": "IT Bot"})
+        if req.url.path == "/rest/api/3/project/CP":
+            return httpx.Response(200, json={"name": "Client Platform"})
+        if req.url.path == "/rest/api/3/search/approximate-count":
+            jql = j.loads(req.content)["jql"]
+            asked.append(jql)
+            return httpx.Response(200, json={"count": 41 if "!= Done" in jql else 12 if "created" in jql else 9})
+        return httpx.Response(404, json={})
+    monkeypatch.setattr(main, "jira_client", lambda: httpx.Client(transport=httpx.MockTransport(stack)))
+    monkeypatch.setattr(main, "inventory_client", lambda: httpx.Client(transport=httpx.MockTransport(stack)))
+    sign_in(c)
+    c.delete("/api/integrations/jira", headers=H)   # an earlier test may have left it connected
+    d = c.get("/api/dashboard").json()
+    assert d["devices"]["jamf"]["devices"] == 214 and d["devices"]["intune"]["licences"]["used"] == 152
+    assert d["jira"] == {"connected": False}
+    c.put("/api/integrations/jira", headers=H, json={"url": "nscale.atlassian.net", "email": "it@nscale.com", "project": "CP", "token": "t"})
+    d = c.get("/api/dashboard").json()["jira"]
+    assert (d["open"]["count"], d["new"]["count"], d["closed"]["count"]) == (41, 12, 9)
+    assert d["since"] == main.week_start() and f'created >= "{d["since"]}"' in asked[1]
+    assert d["open"]["link"].startswith("https://nscale.atlassian.net/issues/?jql=project%20%3D")
+    c.get("/api/dashboard")
+    assert len(asked) == 3   # kept for a few minutes
+    # Someone without Devices sees the queue but not the devices.
+    add(c, "dash.pat@nscale.com", ["projects"])
+    sign_in(c, "dash.pat@nscale.com", "a-good-password")
+    d = c.get("/api/dashboard").json()
+    assert "devices" not in d and d["jira"]["open"]["count"] == 41
+    c.cookies.clear()
+    assert c.get("/api/dashboard").status_code == 401
