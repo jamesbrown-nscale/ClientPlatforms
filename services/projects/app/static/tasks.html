@@ -374,7 +374,21 @@
   .planmenu button.pmreg .pmm { max-width: 100%; }
   .planmenu button.pmreg.new { font-weight: 500; color: var(--primary); }
   dialog.regdlg { width: min(640px, calc(100vw - 32px)); }
-  dialog.impdlg { width: min(560px, calc(100vw - 32px)); }
+  dialog.impdlg { width: min(680px, calc(100vw - 32px)); }
+  .impdlg .rv { margin-top: 12px; max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  .impdlg .rv h3 { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--text2); }
+  .impdlg .rv h3 input, .impdlg .rv .it input { width: auto; height: auto; margin: 0; accent-color: var(--primary); }
+  .impdlg .rv .it { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 400; margin: 0; cursor: pointer; }
+  .impdlg .rv .it input { margin-top: 3px; }
+  .impdlg .rv .it:has(input:not(:checked)) { opacity: .55; }
+  .impdlg .rv .jt { font-weight: 600; }
+  .impdlg .rv .pl { font-size: 12px; color: var(--text2); }
+  .impdlg .rv .tag { font-size: 11px; font-weight: 600; color: #1F3C9A; background: #EAF0FF; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+  .impdlg .rv .ch { display: grid; grid-template-columns: 110px 1fr; gap: 2px 10px; margin-top: 5px; font-size: 12.5px; }
+  .impdlg .rv .ch dt { color: var(--text2); }
+  .impdlg .rv .ch dd { margin: 0; overflow-wrap: anywhere; }
+  .impdlg .rv .ch del { color: #B42318; text-decoration: line-through; }
+  .impdlg .rv .ch ins { color: #067647; text-decoration: none; font-weight: 600; }
   .impdlg .drop { display: block; margin-top: 14px; padding: 16px; border: 1.5px dashed var(--border); border-radius: 10px; background: #fff; text-align: center; cursor: pointer; font-weight: 400; }
   .impdlg .drop:hover, .impdlg .drop.over { border-color: var(--primary); background: #F5F8FF; }
   .impdlg .drop input { display: none; }
@@ -1781,7 +1795,8 @@ function importDialog() {
       <h2>Import CSV</h2>
       <p class="muted" style="margin:0">One row per job, with the same columns as Export CSV, so you can edit an export and bring it back.
         Each job goes in the plan named by its <b>Plan ref</b> or <b>Plan</b>; a name that isn't a plan yet makes a new plan.
-        A job already in its plan with the same name and start is left alone. <a href="api/import-template.csv" download>Download the template</a></p>
+        A job already in its plan (same name and start) is updated from the cells filled in. You review every change before anything is saved.
+        <a href="api/import-template.csv" download>Download the template</a></p>
       <label class="drop" id="impDrop"><input type="file" id="impFile" accept=".csv,text/csv"><b>Choose a CSV</b> <span class="muted">or drop it here</span></label>
       <div id="impRes"></div>
       <div class="lact"><button class="btn primary small" value="go" id="impGo" disabled>Import</button><button class="btn small" value="cancel" formnovalidate>Cancel</button></div>
@@ -1790,12 +1805,24 @@ function importDialog() {
   let text = '';
   const n = (x, one, many) => `${x.toLocaleString()} ${x === 1 ? one : many}`;
   const post = async preview => {
-    const res = await fetch('api/import.csv' + (preview ? '?preview=true' : ''), { method: 'POST', cache: 'no-store', body: text,
+    const skip = preview ? '' : ticked().filter(x => !x.checked).map(x => x.dataset.row).join(',');
+    const res = await fetch('api/import.csv?' + new URLSearchParams(preview ? { preview: 'true' } : { skip }), { method: 'POST', cache: 'no-store', body: text,
       headers: { 'Content-Type': 'text/csv', 'X-Requested-With': 'nscale-admin' } });
     if (res.status === 401) { location.reload(); throw new Error('Signed out'); }
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof j.detail === 'string' ? j.detail : res.statusText);
     return j;
+  };
+  let REV = null;
+  const cut = (x, m = 140) => { x = String(x ?? ''); return x.length > m ? x.slice(0, m) + '…' : x; };
+  const ticked = () => [...d.querySelectorAll('.rv .it input')];
+  const count = () => {
+    const on = ticked().filter(x => x.checked).length;
+    $('impGo').disabled = !on; $('impGo').textContent = on ? `Import ${n(on, 'change', 'changes')}` : 'Import';
+    d.querySelectorAll('.rv h3 input').forEach(h => {
+      const items = [...d.querySelectorAll(`.rv .it[data-sec="${h.dataset.sec}"] input`)];
+      h.checked = items.every(x => x.checked); h.indeterminate = !h.checked && items.some(x => x.checked);
+    });
   };
   const show = (r, done) => {
     const box = $('impRes');
@@ -1804,12 +1831,29 @@ function importDialog() {
         <ul>${r.problems.map(x => `<li>${esc(x)}</li>`).join('')}${r.moreProblems ? `<li>…and ${r.moreProblems} more</li>` : ''}</ul></div>`;
       $('impGo').disabled = true; return;
     }
-    const bits = [];
-    if (r.newPlans.length) bits.push(`<li>${n(r.newPlans.length, 'new plan', 'new plans')}: ${esc(r.newPlans.join(', '))}</li>`);
-    if (r.plans.length) bits.push(`<li>Adds to ${esc(r.plans.join(', '))}</li>`);
-    if (r.skipped) bits.push(`<li>${n(r.skipped, 'job is', 'jobs are')} already there and left alone</li>`);
-    box.innerHTML = `<div class="res"><b>${done ? 'Added' : 'It will add'} ${n(r.jobs, 'job', 'jobs')}.</b>${bits.length ? `<ul>${bits.join('')}</ul>` : ''}</div>`;
-    $('impGo').disabled = done || !r.jobs;
+    if (done) {
+      box.innerHTML = `<div class="res"><b>${[r.added ? `Added ${n(r.added, 'job', 'jobs')}` : '', r.updated ? `Updated ${n(r.updated, 'job', 'jobs')}` : ''].filter(Boolean).join(' and ') || 'Nothing changed'}.</b></div>`;
+      return;
+    }
+    REV = r;
+    const same = r.skipped ? `<div class="pl" style="padding:8px 12px">${n(r.skipped, 'job matches', 'jobs match')} the CSV already and ${r.skipped === 1 ? 'is' : 'are'} left alone.</div>` : '';
+    if (!r.adds.length && !r.updates.length) {
+      box.innerHTML = `<div class="res"><b>Nothing to change.</b> ${r.skipped ? `All ${n(r.skipped, 'job', 'jobs')} in the CSV match what's here.` : ''}</div>`;
+      $('impGo').disabled = true; $('impGo').textContent = 'Import'; return;
+    }
+    const head = (sec, title, k) => `<h3><input type="checkbox" data-sec="${sec}" checked aria-label="Tick all ${esc(title.toLowerCase())}">${esc(title)} · ${k}</h3>`;
+    box.innerHTML = `<div class="pl" style="margin-top:12px">Untick anything you don't want, then Import. Nothing is saved until you do.</div><div class="rv">
+      ${r.updates.length ? head('u', 'Changes to jobs already here', r.updates.length) + r.updates.map(u => `<label class="it" data-sec="u"><input type="checkbox" checked data-row="${u.row}">
+        <div style="min-width:0;flex:1"><span class="jt">${esc(u.job)}</span> <span class="pl">· ${esc(u.plan)} · row ${u.row}</span>
+        <dl class="ch">${u.changes.map(c => `<dt>${esc(c.field)}</dt><dd>${c.from ? `<del>${esc(cut(c.from))}</del> → ` : ''}<ins>${esc(cut(c.to))}</ins></dd>`).join('')}</dl></div></label>`).join('') : ''}
+      ${r.adds.length ? head('a', 'New jobs', r.adds.length) + r.adds.map(a => `<label class="it" data-sec="a"><input type="checkbox" checked data-row="${a.row}">
+        <div style="min-width:0;flex:1"><span class="jt">${esc(a.job)}</span> <span class="pl">· ${esc(a.plan)}${a.new ? '<span class="tag">New plan</span>' : ''}${a.start ? ' · starts ' + esc(shortDay(a.start)) : ''} · row ${a.row}</span></div></label>`).join('') : ''}
+      ${same}</div>`;
+    box.querySelectorAll('.rv h3 input').forEach(h => h.onchange = () => {
+      d.querySelectorAll(`.rv .it[data-sec="${h.dataset.sec}"] input`).forEach(x => x.checked = h.checked); count();
+    });
+    box.querySelectorAll('.rv .it input').forEach(x => x.onchange = count);
+    count();
   };
   const pick = async file => {
     if (!file) return;
@@ -1831,11 +1875,11 @@ function importDialog() {
     btn.disabled = true; btn.textContent = 'Importing…';
     try {
       const r = await post(false);
-      if (!r.imported) { show(r); btn.textContent = 'Import'; return; }
+      if (!r.imported) { show(r); return; }
       show(r, true); btn.hidden = true;
       d.querySelector('button[value=cancel]').textContent = 'Close';
       MODE === 'timeline' ? loadCal() : load();
-    } catch (x) { $('impRes').innerHTML = `<div class="res bad">${esc(x.message)}</div>`; btn.disabled = false; btn.textContent = 'Import'; }
+    } catch (x) { $('impRes').innerHTML = `<div class="res bad">${esc(x.message)}</div>`; count(); }
   };
   d.addEventListener('close', () => d.remove());
   d.showModal();

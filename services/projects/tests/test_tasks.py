@@ -564,14 +564,31 @@ def test_import_csv(c):
     # An export brought straight back adds nothing.
     exp = c.get("/tasks/api/export.csv", headers=AMY).content
     r = c.post("/tasks/api/import.csv", headers=H, content=exp).json()
-    assert r["imported"] and r["jobs"] == 0 and r["skipped"] == 1
+    assert r["imported"] and r["adds"] == r["updates"] == [] and r["skipped"] == 1
+
+    # The same job with fields filled in differently: listed as changes, written only when imported.
+    upd = (f"Plan ref,Plan,Job,Description,Emails,Start,Working days,Status\n"
+           f"{a['ref']},Discovery,Interviews,Talk to five customers,amy.chen@nscale.com,2026-11-18,3,\n")
+    r = c.post("/tasks/api/import.csv", headers=H, params={"preview": True}, content=upd).json()
+    assert r["adds"] == [] and len(r["updates"]) == 1
+    ch = {x["field"]: (x["from"], x["to"]) for x in r["updates"][0]["changes"]}
+    assert ch["Description"] == ("", "Talk to five customers") and ch["Working days"] == ("2 days", "3 days")
+    assert ch["Assigned to"][0] == "Unassigned" and "Status" not in ch           # a blank cell changes nothing
+    job = lambda: next(j for j in c.get(f"/tasks/api/tasks/{a['id']}", headers=AMY).json()["jobs"] if j["title"] == "Interviews")   # noqa: E731
+    assert job()["description"] == ""
+    assert c.post("/tasks/api/import.csv", headers=H, params={"skip": "2"}, content=upd).json()["updated"] == 0   # unticked
+    assert job()["description"] == ""
+    assert c.post("/tasks/api/import.csv", headers=H, content=upd).json()["updated"] == 1
+    assert job()["description"] == "Talk to five customers" and job()["duration"] == 3
+    assert [p["email"] for p in job()["people"]] == ["amy.chen@nscale.com"]
 
     csv_text = ("Plan ref,Plan,Project,Job,Emails,Start,End,Working days,Status\n"
                 f"{a['ref']},,,Write up,bob.smith@nscale.com,20/11/2026,,,In progress\n"
                 ",Rollout,,Ship it,,2026-11-23,2026-11-27,,\n"
                 ",Rollout,,Tell people,,,,,\n")
     r = c.post("/tasks/api/import.csv", headers=H, params={"preview": True}, content=csv_text).json()
-    assert not r["imported"] and r["jobs"] == 3 and r["newPlans"] == ["Rollout"] and r["plans"] == [f"{a['ref']} Discovery"]
+    assert not r["imported"] and [(x["plan"], x["job"], x["new"]) for x in r["adds"]] == [
+        (f"{a['ref']} Discovery", "Write up", False), ("Rollout", "Ship it", True), ("Rollout", "Tell people", True)]
     assert not any(t["title"] == "Rollout" for t in c.get("/tasks/api/tasks", headers=AMY, params={"view": "all"}).json()["tasks"])   # preview changes nothing
     assert c.post("/tasks/api/import.csv", headers=H, content=csv_text).json()["imported"]
     jobs = {j["title"]: j for j in c.get(f"/tasks/api/tasks/{a['id']}", headers=AMY).json()["jobs"]}
@@ -580,7 +597,7 @@ def test_import_csv(c):
     roll = next(t for t in c.get("/tasks/api/tasks", headers=AMY, params={"view": "all"}).json()["tasks"] if t["title"] == "Rollout")
     rj = {j["title"]: j for j in c.get(f"/tasks/api/tasks/{roll['id']}", headers=AMY).json()["jobs"]}
     assert rj["Ship it"]["duration"] == 5 and set(rj) == {"Ship it", "Tell people"}
-    assert c.post("/tasks/api/import.csv", headers=H, content=csv_text).json()["jobs"] == 0   # twice adds nothing
+    assert c.post("/tasks/api/import.csv", headers=H, content=csv_text).json()["added"] == 0   # twice adds nothing
 
     bad = "Plan,Job,Start,Status,Emails\nX,,,,\nX,One,31/02/2026,,\nX,Two,,Maybe,\nX,Three,,,not-an-email\n"
     r = c.post("/tasks/api/import.csv", headers=H, content=bad).json()

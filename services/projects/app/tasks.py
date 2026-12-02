@@ -1509,8 +1509,11 @@ def import_template(user: User = Depends(require_task_user)):
 
 
 @router.post("/api/import.csv")
-async def import_csv(request: Request, preview: bool = False, user: User = Depends(require_task_user)):
-    """Add the jobs in a CSV (the body). preview=true only checks it and says what would happen."""
+async def import_csv(request: Request, preview: bool = False, skip: str = "", user: User = Depends(require_task_user)):
+    """Add the jobs in a CSV (the body), and bring jobs already there up to date with it.
+    preview=true only checks it and lists what would change: each new job, and each field of an existing job
+    that the CSV fills in differently (a blank cell leaves the field alone). skip: row numbers left out
+    (the ones unticked in the review)."""
     import csv
     import io
     from pydantic import ValidationError
@@ -1534,11 +1537,16 @@ async def import_csv(request: Request, preview: bool = False, user: User = Depen
     for t in sorted(plans, key=lambda t: t["status"] == "Done"):   # an open plan wins over a finished one of the same name
         by_title.setdefault(t["title"].strip().lower(), t)
     projects = {p["name"].strip().lower(): p for p in linkable_projects(user)["projects"]}
-    have: dict[str, set] = {}          # plan id (or "new:title") → {(job title, start)} already there or in this file
+    have: dict[str, dict] = {}         # plan id (or "new:title") → {(job title, start): the job, or None if it's earlier in this file}
     new_plans: dict[str, dict] = {}    # title.lower() → {title, projectId, due, status}
-    adds: list[tuple[str, JobIn]] = []
+    adds: list[dict] = []              # {row, key, body, plan, job, start}
+    updates: list[dict] = []           # {row, tid, jid, body, plan, job, changes}
     problems: list[str] = []
     skipped = 0
+    try:
+        left_out = {int(x) for x in skip.split(",") if x.strip()}
+    except ValueError:
+        raise HTTPException(422, "skip is a list of row numbers.")
 
     for n, row in enumerate(rows[1:], start=2):
         if not any(c.strip() for c in row):
@@ -1558,7 +1566,8 @@ async def import_csv(request: Request, preview: bool = False, user: User = Depen
                 continue
             key = t["id"]
             if key not in have:
-                have[key] = {(j["title"].strip().lower(), j["start"]) for j in jobs_of(t["id"])}
+                have[key] = {(j["title"].strip().lower(), j["start"]): j for j in jobs_of(t["id"])}
+            plan_label = f"{t['ref']} {t['title']}"
         elif not ptitle:
             bad(f"there's no plan {ref} that you can see. Give a Plan name to make a new one." if ref else "it has no Plan.")
             continue
@@ -1579,7 +1588,8 @@ async def import_csv(request: Request, preview: bool = False, user: User = Depen
                     continue
                 st = next((s for s in STATUSES if s.lower() == col("planstatus").lower()), "To do")
                 new_plans[ptitle.lower()] = {"title": ptitle[:200], "projectId": pid, "due": due, "status": st}
-                have[key] = set()
+                have[key] = {}
+            plan_label = new_plans[ptitle.lower()]["title"]
         try:
             start = _imp_date(col("start"))
             end = _imp_date(col("end"))
@@ -1597,6 +1607,7 @@ async def import_csv(request: Request, preview: bool = False, user: User = Depen
             duration = max(1, _weekdays(start, end))
         else:
             duration = 1
+        dur_given = bool(days) or bool(start and end and end >= start)
         status = col("status")
         st = next((s for s in STATUSES if s.lower() == status.lower()), None) if status else "To do"
         if st is None:
@@ -1626,21 +1637,62 @@ async def import_csv(request: Request, preview: bool = False, user: User = Depen
             continue
         k = (title.strip().lower(), workday(date.fromisoformat(start)).isoformat() if start else "")
         if k in have[key]:
-            skipped += 1
+            ex = have[key][k]
+            if ex is None:                     # the same job twice in the file: the first one counts
+                skipped += 1
+                continue
+            changes, upd = _job_changes(ex, col("description")[:10000], emails, names, duration if dur_given else None,
+                                        st if status else None, progress)
+            if changes:
+                updates.append({"row": n, "tid": t["id"], "jid": ex["id"], "body": JobIn(**upd), "plan": plan_label,
+                                "job": ex["title"], "changes": changes})
+            else:
+                skipped += 1
             continue
-        have[key].add(k)
-        adds.append((key, body))
+        have[key][k] = None
+        adds.append({"row": n, "key": key, "body": body, "plan": plan_label, "job": title[:200], "start": start,
+                     "new": key.startswith("new:")})
 
-    touched = {k for k, _ in adds if not k.startswith("new:")}
-    summary = {"jobs": len(adds), "skipped": skipped, "newPlans": [p["title"] for p in new_plans.values() if any(k == "new:" + p["title"].lower() for k, _ in adds)],
-               "plans": sorted(f"{by_id['ref']} {by_id['title']}" for by_id in plans if by_id["id"] in touched),
-               "problems": problems[:50], "moreProblems": max(0, len(problems) - 50)}
+    summary = {"adds": [{x: a[x] for x in ("row", "plan", "job", "start", "new")} for a in adds],
+               "updates": [{x: u[x] for x in ("row", "plan", "job", "changes")} for u in updates],
+               "skipped": skipped, "problems": problems[:50], "moreProblems": max(0, len(problems) - 50)}
     if problems or preview:
         return {**summary, "imported": False}
+    adds = [a for a in adds if a["row"] not in left_out]
+    updates = [u for u in updates if u["row"] not in left_out]
     ids = {}
     for lk, p in new_plans.items():
-        if any(k == "new:" + lk for k, _ in adds):
+        if any(a["key"] == "new:" + lk for a in adds):
             ids["new:" + lk] = create_task(TaskIn(title=p["title"], projectId=p["projectId"], due=p["due"], status=p["status"]), user)["id"]
-    for k, body in adds:
-        add_job(ids.get(k, k), body, user)
-    return {**summary, "imported": True}
+    for a in adds:
+        add_job(ids.get(a["key"], a["key"]), a["body"], user)
+    for u in updates:
+        update_job(u["tid"], u["jid"], u["body"], user)
+    return {**summary, "imported": True, "added": len(adds), "updated": len(updates)}
+
+
+def _job_changes(ex: dict, desc: str, emails: list[str], names: list[str], duration, status, progress):
+    """What a CSV row would change on a job already there: [{field, from, to}] and the JobIn fields for it.
+    Only cells that are filled in count: a blank one leaves the job's field as it is."""
+    changes, upd = [], {}
+    def note(field, old, new):
+        changes.append({"field": field, "from": old, "to": new})
+    if desc and desc != (ex.get("description") or "").strip():
+        note("Description", ex.get("description") or "", desc)
+        upd["description"] = desc
+    have = [p["email"] for p in ex.get("people") or []]
+    if emails and sorted(set(emails)) != sorted(set(have)):
+        note("Assigned to", ", ".join(p.get("name") or p["email"] for p in ex.get("people") or []) or "Unassigned",
+             ", ".join(nm or access.display_name(e) for e, nm in zip(emails, names)))
+        upd["people"] = [PersonIn(email=e, name=nm[:100]) for e, nm in zip(emails, names)]
+    fmt = lambda d: f"{int(d) if float(d) == int(d) else d} day" + ("" if float(d) == 1 else "s")   # noqa: E731
+    if duration is not None and ex.get("start") and float(duration) != float(ex.get("duration") or 1):
+        note("Working days", fmt(ex.get("duration") or 1), fmt(duration))
+        upd["duration"] = duration
+    if status and status != ex.get("status"):
+        note("Status", ex.get("status") or "To do", status)
+        upd["status"] = status
+    if progress is not None and (status or ex.get("status")) == "In progress" and not ex.get("subs") and progress != ex.get("progress"):
+        note("Progress", f"{ex.get('progress') or 0}%", f"{progress}%")
+        upd["progress"] = progress
+    return changes, upd
