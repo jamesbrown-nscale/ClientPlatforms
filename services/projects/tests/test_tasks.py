@@ -555,3 +555,36 @@ def test_export_csv(c):
     r = c.get("/tasks/api/export.csv", headers=AMY, params={"which": "unassigned"})
     assert [x["Job"] for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")))] == ["'=HYPERLINK(1)"]
     assert c.get("/tasks/api/export.csv", headers=AMY, params={"which": "nope"}).status_code == 422
+
+
+def test_import_csv(c):
+    a = new(c, title="Discovery")
+    c.post(f"/tasks/api/tasks/{a['id']}/jobs", headers=AMY, json={"title": "Interviews", "start": "2026-11-18", "duration": 2})
+    H = {**AMY, "Content-Type": "text/csv"}
+    # An export brought straight back adds nothing.
+    exp = c.get("/tasks/api/export.csv", headers=AMY).content
+    r = c.post("/tasks/api/import.csv", headers=H, content=exp).json()
+    assert r["imported"] and r["jobs"] == 0 and r["skipped"] == 1
+
+    csv_text = ("Plan ref,Plan,Project,Job,Emails,Start,End,Working days,Status\n"
+                f"{a['ref']},,,Write up,bob.smith@nscale.com,20/11/2026,,,In progress\n"
+                ",Rollout,,Ship it,,2026-11-23,2026-11-27,,\n"
+                ",Rollout,,Tell people,,,,,\n")
+    r = c.post("/tasks/api/import.csv", headers=H, params={"preview": True}, content=csv_text).json()
+    assert not r["imported"] and r["jobs"] == 3 and r["newPlans"] == ["Rollout"] and r["plans"] == [f"{a['ref']} Discovery"]
+    assert not any(t["title"] == "Rollout" for t in c.get("/tasks/api/tasks", headers=AMY, params={"view": "all"}).json()["tasks"])   # preview changes nothing
+    assert c.post("/tasks/api/import.csv", headers=H, content=csv_text).json()["imported"]
+    jobs = {j["title"]: j for j in c.get(f"/tasks/api/tasks/{a['id']}", headers=AMY).json()["jobs"]}
+    assert jobs["Write up"]["start"] == "2026-11-20" and jobs["Write up"]["status"] == "In progress"
+    assert [p["email"] for p in jobs["Write up"]["people"]] == ["bob.smith@nscale.com"]
+    roll = next(t for t in c.get("/tasks/api/tasks", headers=AMY, params={"view": "all"}).json()["tasks"] if t["title"] == "Rollout")
+    rj = {j["title"]: j for j in c.get(f"/tasks/api/tasks/{roll['id']}", headers=AMY).json()["jobs"]}
+    assert rj["Ship it"]["duration"] == 5 and set(rj) == {"Ship it", "Tell people"}
+    assert c.post("/tasks/api/import.csv", headers=H, content=csv_text).json()["jobs"] == 0   # twice adds nothing
+
+    bad = "Plan,Job,Start,Status,Emails\nX,,,,\nX,One,31/02/2026,,\nX,Two,,Maybe,\nX,Three,,,not-an-email\n"
+    r = c.post("/tasks/api/import.csv", headers=H, content=bad).json()
+    assert not r["imported"] and len(r["problems"]) == 4 and r["problems"][0].startswith("Row 2") and "“31/02/2026”" in r["problems"][1]
+    assert not any(t["title"] == "X" for t in c.get("/tasks/api/tasks", headers=AMY, params={"view": "all"}).json()["tasks"])
+    assert c.post("/tasks/api/import.csv", headers=H, content="Name,Email\nA,b\n").status_code == 422
+    assert c.get("/tasks/api/import-template.csv", headers=AMY).text.lstrip("﻿").startswith("Plan ref,Plan,")

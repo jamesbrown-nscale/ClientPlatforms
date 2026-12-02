@@ -1457,3 +1457,190 @@ def export_csv(which: str = "all", project: str = "", done: bool = False, user: 
     name = f"team-planning-{which}-{date.today().isoformat()}.csv"
     return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+# ---------- Import CSV ----------
+# The same columns as Export CSV, so an export can be edited and brought back. Each row is a job:
+#   Plan ref / Plan   the plan it goes in: by ref, else by name, else a new plan of that name
+#   Project, Plan due, Plan status   only used when the row makes a new plan
+#   Job *, Description, Emails (or Assigned to), Start, End or Working days, Status, Progress %
+# A job already in the plan with the same name and start is left alone, so importing an export twice adds nothing.
+# Ref, Priority, Overdue, Sub jobs and Repeats are ignored.
+
+IMPORT_MAX_BYTES = 2 * 1024 * 1024
+IMPORT_MAX_ROWS = 2000
+
+
+def _imp_norm(s) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+def _imp_date(s: str) -> str:
+    """YYYY-MM-DD or DD/MM/YYYY → YYYY-MM-DD; '' stays ''. ValueError if it isn't a date."""
+    s = (s or "").strip()
+    if not s:
+        return ""
+    try:
+        m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", s)
+        if m:
+            return date(int(m[3]), int(m[2]), int(m[1])).isoformat()
+        m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})(?:[ T].*)?", s)
+        return date.fromisoformat(m[1]).isoformat() if m else date.fromisoformat("x")
+    except ValueError:
+        raise ValueError(s) from None
+
+
+def _weekdays(start: str, end: str) -> int:
+    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    return sum(1 for i in range((b - a).days + 1) if (a + timedelta(days=i)).weekday() < 5)
+
+
+@router.get("/api/import-template.csv")
+def import_template(user: User = Depends(require_task_user)):
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(CSV_COLUMNS)
+    w.writerow(["", "Laptop refresh", "", "", "", "Order laptops", "Twenty MacBooks for the new starters", "",
+                "", user.email, date.today().isoformat(), "", "3", "To do", "", "", "", "", ""])
+    return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="team-planning-import-template.csv"', "Cache-Control": "no-store"})
+
+
+@router.post("/api/import.csv")
+async def import_csv(request: Request, preview: bool = False, user: User = Depends(require_task_user)):
+    """Add the jobs in a CSV (the body). preview=true only checks it and says what would happen."""
+    import csv
+    import io
+    from pydantic import ValidationError
+    raw = await request.body()
+    if len(raw) > IMPORT_MAX_BYTES:
+        raise HTTPException(413, "That file is too big: 2 MB at most.")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    rows = list(csv.reader(io.StringIO(text)))
+    head = {_imp_norm(h): i for i, h in reversed(list(enumerate(rows[0] if rows else [])))}
+    if "job" not in head or not ({"plan", "planref"} & head.keys()):
+        raise HTTPException(422, "The CSV needs a Job column and a Plan (or Plan ref) column. Download the template to see the layout.")
+    if len(rows) - 1 > IMPORT_MAX_ROWS:
+        raise HTTPException(422, f"That's more than {IMPORT_MAX_ROWS:,} rows: split it into smaller files.")
+
+    plans = visible_tasks(user)
+    by_ref = {t["ref"].lower(): t for t in plans if t.get("ref")}
+    by_title: dict[str, dict] = {}
+    for t in sorted(plans, key=lambda t: t["status"] == "Done"):   # an open plan wins over a finished one of the same name
+        by_title.setdefault(t["title"].strip().lower(), t)
+    projects = {p["name"].strip().lower(): p for p in linkable_projects(user)["projects"]}
+    have: dict[str, set] = {}          # plan id (or "new:title") → {(job title, start)} already there or in this file
+    new_plans: dict[str, dict] = {}    # title.lower() → {title, projectId, due, status}
+    adds: list[tuple[str, JobIn]] = []
+    problems: list[str] = []
+    skipped = 0
+
+    for n, row in enumerate(rows[1:], start=2):
+        if not any(c.strip() for c in row):
+            continue
+        col = lambda name: (row[head[name]].strip() if name in head and head[name] < len(row) else "")   # noqa: E731
+        bad = lambda msg: problems.append(f"Row {n}: {msg}")   # noqa: E731
+        title, ref, ptitle = col("job"), col("planref"), col("plan")
+        if not title:
+            bad("it has no Job.")
+            continue
+        t = by_ref.get(ref.lower()) if ref else None
+        if t is None and ptitle:
+            t = by_title.get(ptitle.lower())
+        if t is not None:
+            if not can_change(t, user):
+                bad(f"you can't add jobs to {t['ref']} {t['title']}.")
+                continue
+            key = t["id"]
+            if key not in have:
+                have[key] = {(j["title"].strip().lower(), j["start"]) for j in jobs_of(t["id"])}
+        elif not ptitle:
+            bad(f"there's no plan {ref} that you can see. Give a Plan name to make a new one." if ref else "it has no Plan.")
+            continue
+        else:
+            key = "new:" + ptitle.lower()
+            if ptitle.lower() not in new_plans:
+                pname, pid = col("project"), None
+                if pname:
+                    p = projects.get(pname.lower())
+                    if not p:
+                        bad(f"there's no project “{pname}” you can add plans to.")
+                        continue
+                    pid = p["id"]
+                try:
+                    due = _imp_date(col("plandue"))
+                except ValueError:
+                    bad(f"Plan due “{col('plandue')}” isn't a date.")
+                    continue
+                st = next((s for s in STATUSES if s.lower() == col("planstatus").lower()), "To do")
+                new_plans[ptitle.lower()] = {"title": ptitle[:200], "projectId": pid, "due": due, "status": st}
+                have[key] = set()
+        try:
+            start = _imp_date(col("start"))
+            end = _imp_date(col("end"))
+        except ValueError as e:
+            bad(f"“{e}” isn't a date (use YYYY-MM-DD or DD/MM/YYYY).")
+            continue
+        days = col("workingdays")
+        if days:
+            try:
+                duration = float(days)
+            except ValueError:
+                bad(f"Working days “{days}” isn't a number.")
+                continue
+        elif start and end and end >= start:
+            duration = max(1, _weekdays(start, end))
+        else:
+            duration = 1
+        status = col("status")
+        st = next((s for s in STATUSES if s.lower() == status.lower()), None) if status else "To do"
+        if st is None:
+            bad(f"Status “{status}” isn't one of {', '.join(STATUSES)}.")
+            continue
+        prog = col("progress")
+        try:
+            progress = max(0, min(100, int(float(prog.rstrip("%"))))) if prog else None
+        except ValueError:
+            bad(f"Progress “{prog}” isn't a number.")
+            continue
+        emails = [e for e in re.split(r"[,;\s]+", col("emails").lower()) if e]
+        names = [x.strip() for x in col("assignedto").split(",") if x.strip()]
+        if not emails and names and all(EMAIL.match(x) for x in names):   # emails put in Assigned to
+            emails, names = [x.lower() for x in names], []
+        if len(names) != len(emails):
+            names = [""] * len(emails)
+        try:
+            body = JobIn(title=title[:200], description=col("description")[:10000], start=start, duration=duration,
+                         people=[PersonIn(email=e, name=nm[:100]) for e, nm in zip(emails, names)], status=st, progress=progress)
+            _clean_job(body)
+        except ValidationError as e:
+            bad(e.errors()[0].get("msg", "something isn't right.").replace("Value error, ", ""))
+            continue
+        except HTTPException as e:
+            bad(e.detail)
+            continue
+        k = (title.strip().lower(), workday(date.fromisoformat(start)).isoformat() if start else "")
+        if k in have[key]:
+            skipped += 1
+            continue
+        have[key].add(k)
+        adds.append((key, body))
+
+    touched = {k for k, _ in adds if not k.startswith("new:")}
+    summary = {"jobs": len(adds), "skipped": skipped, "newPlans": [p["title"] for p in new_plans.values() if any(k == "new:" + p["title"].lower() for k, _ in adds)],
+               "plans": sorted(f"{by_id['ref']} {by_id['title']}" for by_id in plans if by_id["id"] in touched),
+               "problems": problems[:50], "moreProblems": max(0, len(problems) - 50)}
+    if problems or preview:
+        return {**summary, "imported": False}
+    ids = {}
+    for lk, p in new_plans.items():
+        if any(k == "new:" + lk for k, _ in adds):
+            ids["new:" + lk] = create_task(TaskIn(title=p["title"], projectId=p["projectId"], due=p["due"], status=p["status"]), user)["id"]
+    for k, body in adds:
+        add_job(ids.get(k, k), body, user)
+    return {**summary, "imported": True}
