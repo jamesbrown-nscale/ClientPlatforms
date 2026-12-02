@@ -35,6 +35,8 @@ CS_CLOUDS = {"us-1": "https://api.crowdstrike.com", "us-2": "https://api.us-2.cr
 # Patch Manager Plus Cloud data centres: (Zoho accounts, the Patch Manager Plus API)
 PMP_DCS = {"us": ("https://accounts.zoho.com", "https://patch.manageengine.com"),
            "eu": ("https://accounts.zoho.eu", "https://patch.manageengine.eu"),
+           "uk": ("https://accounts.zoho.uk", "https://patch.manageengine.uk"),
+           "ca": ("https://accounts.zohoone.ca", "https://patch.manageengine.ca"),
            "in": ("https://accounts.zoho.in", "https://patch.manageengine.in"),
            "au": ("https://accounts.zoho.com.au", "https://patch.manageengine.com.au"),
            "jp": ("https://accounts.zoho.jp", "https://patch.manageengine.jp")}

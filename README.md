@@ -207,7 +207,7 @@ Its own **Settings → Connections** (Device retirement admins), each checked as
 |---|---|
 | Okta | The org address and an API token from an admin who can read users, manage devices and manage the group's members; then the group to take leavers out of (one people are added to directly, not by a group rule). |
 | CrowdStrike Falcon | An API client with Hosts: Read and Write, and its cloud (US-1, US-2, EU-1, US-GOV-1). |
-| Patch Manager Plus Cloud | A Zoho self client: client ID, secret and a refresh token with `PatchManagerPlusCloud.Common.READ` and `PatchManagerPlusCloud.SOM.UPDATE`, and the data centre. |
+| Patch Manager Plus Cloud | A Zoho self client: client ID, secret and a refresh token with `PatchManagerPlusCloud.Common.READ`, `PatchManagerPlusCloud.SOM.READ` and `PatchManagerPlusCloud.SOM.UPDATE`, and the data centre. |
 
 View sees runs; Edit starts them, retries, skips and marks Orion done; Admin also the connections. Runs live in the inventory database (`retire_runs`, `retire_devices`, `retire_steps`, `retire_events`).
 

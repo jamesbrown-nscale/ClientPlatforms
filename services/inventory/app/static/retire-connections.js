@@ -30,11 +30,12 @@
     },
     pmp: {
       title: 'Patch Manager Plus Cloud', does: 'Removes the computer',
-      fields: [['dc', 'Data centre', '', 'select', [['', 'Pick one'], ['us', 'US (zoho.com)'], ['eu', 'EU (zoho.eu)'], ['in', 'India (zoho.in)'],
+      fields: [['dc', 'Data centre', '', 'select', [['', 'Pick one'], ['us', 'US (zoho.com)'], ['eu', 'EU (zoho.eu)'], ['uk', 'UK (zoho.uk)'], ['in', 'India (zoho.in)'],
+               ['ca', 'Canada (zohoone.ca)'],
                ['au', 'Australia (zoho.com.au)'], ['jp', 'Japan (zoho.jp)']]], ['clientId', 'Client ID', '1000.XXXXXXXX', 'text']],
       secret: SECRET, extra: ['refreshToken', 'Refresh token'],
-      help: `<ol><li>In the Zoho API Console for your data centre (api-console.zoho.eu, …), make a <b>Self Client</b>.</li>
-        <li>Under <b>Generate Code</b>, use the scopes <b>PatchManagerPlusCloud.Common.READ,PatchManagerPlusCloud.SOM.UPDATE</b>, then swap the code
+      help: `<ol><li>In the Zoho API Console for your data centre (api-console.zoho.uk, .eu, .com …: the one you sign in to Patch Manager Plus through), make a <b>Self Client</b>.</li>
+        <li>Under <b>Generate Code</b>, use the scopes <b>PatchManagerPlusCloud.Common.READ,PatchManagerPlusCloud.SOM.READ,PatchManagerPlusCloud.SOM.UPDATE</b>, then swap the code
         for a refresh token (POST /oauth/v2/token with grant_type=authorization_code).</li>
         <li>Paste the client ID, client secret and refresh token here.</li></ol>`,
     },
