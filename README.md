@@ -19,6 +19,7 @@ The Client Platforms team's tools, behind one sign-in, as a Docker stack on a sm
 | `/team/` | Client Platform Team: roles, responsibilities, projects and activity, 1-2-1s, feedback and manager notes | [`services/projects`](services/projects) (`app/team.py`) |
 | `/inbox/` | Notifications: your own, for everyone signed in | [`services/projects`](services/projects) (`app/inbox.py`) |
 | `/kb/` | Knowledge base: how-tos, runbooks and guides with full formatting and pasted pictures, search, versions, review dates | [`services/projects`](services/projects) (`app/kb.py`) |
+| `/guide` | Using this App: the guide to the whole site, for everyone signed in | [`services/portal`](services/portal) (`app/static/guide.html`) |
 
 ```
  people ── https://clientplatforms.nscale.com ── Sign in with Google (OIDC) ───────► proxy (Caddy, HTTPS)
@@ -386,6 +387,12 @@ Three flows come ready to edit: **Standard** (pre-approved), **Normal** (two rev
 A **web page** can also be added from the editor (toolbar, or *Web page* in the / menu): pick an .html file and it's shown with its own design. A kept page can't run anything: scripts, frames, forms, plugins, event handlers, javascript: links and stylesheets from other sites are removed when it's uploaded, it's served with a policy that blocks scripts and anything from elsewhere (Google Fonts aside), and the frame is sandboxed.
 
 Article HTML is cleaned on every save (`app/kbhtml.py`, with [nh3](https://github.com/messense/nh3)): only the tags the editor makes, links to http(s), mailto or this site, pictures only from this site, styles cut to width, colour and alignment. Uploads (25 MB each) are kept in the database (`kb_files`) and served only to signed-in people; anything that says it's a picture but isn't a PNG, JPEG, GIF or WebP is served as a download. A picture removed from an article is deleted when it's next published (once a day old and in no version). Tables: `kb_spaces`, `kb_articles` (published and draft), `kb_versions`, `kb_files`, `kb_comments`, `kb_feedback`, `kb_links`, `kb_templates`, and the search index `kb_fts`.
+
+## Using this App
+
+**Using this App** (`/guide`, under **Knowledge** in the sidebar, after Knowledge base) is the guide to the whole site, for everyone signed in, whatever their roles. It covers getting in and finding your way, how the tools tie together (Settings → access; Jamf and Intune → Devices; Users → primary devices, Org chart, Departments and Team; Projects ↔ Team Planning; Change management; the device apps and their keys; Device retirement; knowledge base links; Notifications), then each tool: what it's for, its features, and step-by-step everyday jobs, with Settings, Permissions and *Good to know* at the end. A search box filters its sections, the contents follow as you scroll, and it prints cleanly.
+
+It's one static page served by the portal (`services/portal/app/static/guide.html`), and `nav.js` always adds it to the Knowledge group (making the group if someone can't use the knowledge base). **When a tool changes, update its section there as well as here.**
 
 ## Notifications (your own)
 
