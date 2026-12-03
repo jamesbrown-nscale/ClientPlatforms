@@ -319,3 +319,23 @@ def test_folders(c):
     # Deleting a folder takes everything in it to the recycle bin.
     assert c.delete(f"/kb/api/articles/{macs}", headers=AMY).json()["deleted"] == 6
     assert c.get(f"/kb/api/tree?space={sid}", headers=AMY).json()["articles"] == []
+
+
+def test_github_links(c):
+    sid = space(c)
+    aid = article(c, sid)
+    add = lambda ref: c.post(f"/kb/api/articles/{aid}/links", headers=AMY, json={"kind": "github", "ref": ref})   # noqa: E731
+    assert add("not a repo").status_code == 422
+    assert add("https://gitlab.com/a/b").status_code == 422
+    for ref in ("jamesbrown-nscale/ClientPlatforms", "https://github.com/nscale/mac-scripts.git/", "github.com/nscale/mac-scripts/pull/42",
+                "https://github.com/nscale/mac-scripts/blob/main/enrol.sh#L10", "https://github.com/nscale/mac-scripts/issues/7?x=1"):
+        assert add(ref).status_code == 200, ref
+    links = {x["ref"]: x["label"] for x in c.get(f"/kb/api/articles/{aid}", headers=VIC).json()["links"] if x["kind"] == "github"}
+    assert links == {
+        "https://github.com/jamesbrown-nscale/ClientPlatforms": "jamesbrown-nscale/ClientPlatforms",
+        "https://github.com/nscale/mac-scripts": "nscale/mac-scripts",
+        "https://github.com/nscale/mac-scripts/pull/42": "nscale/mac-scripts PR #42",
+        "https://github.com/nscale/mac-scripts/blob/main/enrol.sh#L10": "nscale/mac-scripts · enrol.sh",
+        "https://github.com/nscale/mac-scripts/issues/7": "nscale/mac-scripts#7"}
+    r = c.delete(f"/kb/api/articles/{aid}/links", headers=AMY, params={"kind": "github", "ref": "https://github.com/nscale/mac-scripts"})
+    assert len([x for x in r.json()["links"] if x["kind"] == "github"]) == 4

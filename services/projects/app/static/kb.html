@@ -650,7 +650,7 @@ function decorate(root) {
     document.body.append(lb);
   });
 }
-const LINK_HREF = l => ({ user: `/users/#${encodeURIComponent(l.ref)}`, plan: `/tasks/#view=all&task=${encodeURIComponent(l.ref)}`, project: `/projects/#/p/${encodeURIComponent(l.ref)}` })[l.kind];
+const LINK_HREF = l => ({ user: `/users/#${encodeURIComponent(l.ref)}`, plan: `/tasks/#view=all&task=${encodeURIComponent(l.ref)}`, project: `/projects/#/p/${encodeURIComponent(l.ref)}`, github: /^https:\/\/github\.com\//.test(l.ref) ? l.ref : '' })[l.kind];
 
 async function showArticle(aid, data) {
   const a = data || await api(`articles/${aid}?view=1`);
@@ -681,8 +681,8 @@ async function showArticle(aid, data) {
     </div>
     ${a.children.length ? `<div class="sect"><h2>In this section</h2><div class="kids">${a.children.map(c => cardOf(c, TREE[a.spaceId])).join('')}</div></div>` : ''}
     ${a.links.length || ME.canEdit ? `<div class="sect noprint"><h2>Related ${ME.canEdit ? `<button class="btn small" id="aLink">${ICON.plus}Link</button>` : ''}</h2>
-      ${a.links.length ? `<div class="links">${a.links.map(l => `<span class="chip" title="${esc(kindName(l.kind))}"><span class="muted" style="font-size:11px">${esc(kindName(l.kind))}</span> ${LINK_HREF(l) ? `<a href="${LINK_HREF(l)}">${esc(l.label)}</a>` : esc(l.label)}${ME.canEdit ? `<button data-unlink="${esc(l.kind)}|${esc(l.ref)}" aria-label="Remove link to ${esc(l.label)}">×</button>` : ''}</span>`).join('')}</div>`
-        : '<div class="muted">Link this to people, devices, platforms, departments, plans or projects, and it shows up there (on a user\'s panel, a plan, a project).</div>'}</div>` : ''}
+      ${a.links.length ? `<div class="links">${a.links.map(l => `<span class="chip" title="${esc(kindName(l.kind))}"><span class="muted" style="font-size:11px">${esc(kindName(l.kind))}</span> ${LINK_HREF(l) ? `<a href="${esc(LINK_HREF(l))}"${l.kind === 'github' ? ' target="_blank" rel="noopener"' : ''}>${esc(l.label)}</a>` : esc(l.label)}${ME.canEdit ? `<button data-unlink="${esc(l.kind)}|${esc(l.ref)}" aria-label="Remove link to ${esc(l.label)}">×</button>` : ''}</span>`).join('')}</div>`
+        : '<div class="muted">Link this to people, devices, platforms, departments, plans or projects, and it shows up there (on a user\'s panel, a plan, a project). Or link a GitHub repository, file or pull request.</div>'}</div>` : ''}
     ${a.published ? `<div class="sect noprint"><h2>Was this helpful?</h2><div class="fb">
       <button class="btn small" data-fb="1" aria-pressed="${a.feedback.mine === true}">${ICON.up}Yes</button><button class="btn small" data-fb="0" aria-pressed="${a.feedback.mine === false}">${ICON.down}No</button>
       <span class="muted">${a.feedback.yes + a.feedback.no ? `${a.feedback.yes} found it helpful, ${a.feedback.no} didn't` : ''}</span></div>
@@ -810,7 +810,7 @@ async function linkDialog(a) {
   d.className = 'kd';
   const kinds = ME.linkKinds;
   d.innerHTML = `<form method="dialog"><h2>Link ${esc(a.title)}</h2>
-    <p class="muted" style="margin:0">Linked articles show up there: on a person's or device's panel in Users, for everyone on a platform or in a department, on a plan or a project.</p>
+    <p class="muted" style="margin:0">Linked articles show up there: on a person's or device's panel in Users, for everyone on a platform or in a department, on a plan or a project. A GitHub link is listed here, to open the repository.</p>
     <label class="f" for="lkKind">Link to</label><select id="lkKind" style="width:100%">${Object.entries(kinds).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
     <label class="f" for="lkRef" id="lkLabel">Email</label><input type="text" id="lkRef" style="width:100%" autocomplete="off">
     <select id="lkPlat" style="width:100%" hidden>${ME.platforms.map(p => `<option>${esc(p)}</option>`).join('')}</select>
@@ -819,7 +819,7 @@ async function linkDialog(a) {
     <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Add link</button></div></form>`;
   document.body.append(d);
   let pick = null;
-  const LBL = { user: ['Their email', 'jane.doe@nscale.com'], device: ['Device name (hostname)', 'MBP-JDOE'], department: ['Department', 'Engineering'], plan: ['Find a plan', 'PL-012 or its name'], project: ['Find a project', 'Its name'] };
+  const LBL = { user: ['Their email', 'jane.doe@nscale.com'], device: ['Device name (hostname)', 'MBP-JDOE'], department: ['Department', 'Engineering'], plan: ['Find a plan', 'PL-012 or its name'], project: ['Find a project', 'Its name'], github: ['GitHub address', 'https://github.com/owner/repo (or a file, pull request or issue in it)'] };
   const sync = () => {
     const k = $('lkKind').value; pick = null;
     $('lkPlat').hidden = k !== 'platform'; $('lkRef').hidden = k === 'platform'; $('lkSugg').hidden = true;

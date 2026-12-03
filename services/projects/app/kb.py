@@ -38,7 +38,8 @@ LEVELS = {"view": 1, "edit": 2, "admin": 3}
 MAX_FILE = 25 * 1024 * 1024
 IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 LINK_KINDS = {"user": "Person", "device": "Device", "platform": "Platform", "department": "Department", "plan": "Team Planning plan",
-              "project": "Project"}
+              "project": "Project", "github": "GitHub"}
+GITHUB = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(/[^\s?#]*)?(?:[?#]\S*)?$", re.I)
 PLATFORMS = ["Mac", "Windows", "Linux", "iOS", "Android"]
 REVIEW_MONTHS = (0, 1, 3, 6, 12, 24)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -973,7 +974,7 @@ def delete_template(tid: str, user: KBUser = Depends(kb_admin)):
 
 class LinkIn(BaseModel):
     kind: str
-    ref: str = Field(min_length=1, max_length=254)
+    ref: str = Field(min_length=1, max_length=500)
     label: str = Field(default="", max_length=200)
 
 
@@ -1005,6 +1006,24 @@ def _check_link(kind: str, ref: str, label: str, user: KBUser) -> tuple[str, str
         if not p:
             raise HTTPException(404, "That project isn't there.")
         label = json.loads(p["doc"]).get("name") or "Project"
+    elif kind == "github":
+        # A repository (owner/repo or its address), or anything in one: a file, folder, pull request or issue.
+        m = GITHUB.match(ref) or re.fullmatch(r"([\w.-]+)/([\w.-]+?)(?:\.git)?", ref)
+        if not m:
+            raise HTTPException(422, "Paste a GitHub address (https://github.com/owner/repo…) or owner/repo.")
+        owner, repo = m.group(1), m.group(2)
+        rest = (m.group(3) if m.re is GITHUB else "") or ""
+        rest = rest.rstrip("/")
+        ref = f"https://github.com/{owner}/{repo}{rest}" + (ref[len(ref.split("#")[0]):] if m.re is GITHUB and "#" in ref else "")
+        if not label:
+            label = f"{owner}/{repo}"
+            parts = rest.strip("/").split("/")
+            if parts[0] in ("pull", "issues") and len(parts) > 1:
+                label += ("#" if parts[0] == "issues" else " PR #") + parts[1]
+            elif parts[0] in ("blob", "tree") and len(parts) > 2:
+                label += " · " + "/".join(parts[2:])
+            elif parts[0]:
+                label += " · " + "/".join(parts)
     return ref, (label or ref)[:200]
 
 
