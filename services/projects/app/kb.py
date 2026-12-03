@@ -142,6 +142,9 @@ def setup(store: Store, static_dir: Path) -> None:
             position INTEGER DEFAULT 0, created_by TEXT, created_at TEXT);
         CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(article_id UNINDEXED, title, body, tags, tokenize='porter unicode61');
         """)
+        # Folders sit in the tree like articles, to group them; they have no text of their own.
+        if "folder" not in {c[1] for c in d.execute("PRAGMA table_info(kb_articles)")}:
+            d.execute("ALTER TABLE kb_articles ADD COLUMN folder INTEGER DEFAULT 0")
         if not d.execute("SELECT 1 FROM kb_templates LIMIT 1").fetchone():
             for i, (name, about, body) in enumerate(TEMPLATES):
                 d.execute("INSERT INTO kb_templates (id, name, description, body, builtin, position, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
@@ -183,14 +186,36 @@ def _stale(r) -> bool:
 
 def _summary(r, extra: dict | None = None) -> dict:
     return {"id": r["id"], "spaceId": r["space_id"], "parentId": r["parent_id"], "position": r["position"],
-            "title": r["title"] or r["draft_title"] or "Untitled", "published": bool(r["published"]),
+            "title": r["title"] or r["draft_title"] or "Untitled", "published": bool(r["published"]), "folder": bool(r["folder"]),
             "hasDraft": r["draft_body"] is not None, "stale": _stale(r), "tags": _tags(r["tags"]),
             "updatedAt": r["updated_at"], "updatedByName": r["updated_by_name"], "reviewBy": r["review_by"],
             "views": r["views"], "owner": r["owner"], "ownerName": r["owner_name"], **(extra or {})}
 
 
 def _visible(r, user: KBUser) -> bool:
-    return bool(r["published"]) or user.can_edit
+    return bool(r["published"] or r["folder"]) or user.can_edit
+
+
+def _shown(rows, user: KBUser) -> set[str]:
+    """The ids a person sees in a space: editors see everything; readers see published articles,
+    and the folders that hold one somewhere inside them."""
+    if user.can_edit:
+        return {r["id"] for r in rows}
+    shown = {r["id"] for r in rows if r["published"] and not r["folder"]}
+    parent = {r["id"]: r["parent_id"] for r in rows}
+    folders = {r["id"] for r in rows if r["folder"]}
+    for aid in list(shown):
+        p, n = parent.get(aid), 0
+        while p and n < 50:
+            if p in folders:
+                shown.add(p)
+            p, n = parent.get(p), n + 1
+    return shown
+
+
+def _not_folder(r) -> None:
+    if r["folder"]:
+        raise HTTPException(422, "That's a folder: it holds articles, and has no text of its own.")
 
 
 def _article(aid: str, user: KBUser):
@@ -274,7 +299,7 @@ def spaces(user: KBUser = Depends(require)):
     with db() as d:
         rows = d.execute("SELECT * FROM kb_spaces ORDER BY position, name").fetchall()
         counts = {r["space_id"]: r["n"] for r in d.execute(
-            f"SELECT space_id, COUNT(*) AS n FROM kb_articles {'' if user.can_edit else 'WHERE published = 1'} GROUP BY space_id")}
+            f"SELECT space_id, COUNT(*) AS n FROM kb_articles WHERE folder = 0 {'' if user.can_edit else 'AND published = 1'} GROUP BY space_id")}
     return {"spaces": [{"id": r["id"], "name": r["name"], "description": r["description"], "icon": r["icon"],
                         "articles": counts.get(r["id"], 0)} for r in rows]}
 
@@ -337,7 +362,7 @@ def tree(space: str, user: KBUser = Depends(require)):
     _space(space)
     with db() as d:
         rows = d.execute("SELECT * FROM kb_articles WHERE space_id = ? ORDER BY position, title", (space,)).fetchall()
-    shown = {r["id"] for r in rows if _visible(r, user)}
+    shown = _shown(rows, user)
     # A published article under an unpublished one is shown at the top for readers.
     return {"articles": [_summary(r, {"parentId": r["parent_id"] if r["parent_id"] in shown else None}) for r in rows if r["id"] in shown]}
 
@@ -362,11 +387,14 @@ def add_article(body: NewArticleIn, user: KBUser = Depends(editor)):
     return _create(user, body.spaceId, body.parentId, (body.title or "").strip() or "Untitled", html)
 
 
-def _create(user: KBUser, space_id: str, parent_id: str | None, title: str, html: str) -> dict:
+def _create(user: KBUser, space_id: str, parent_id: str | None, title: str, html: str, folder: bool = False) -> dict:
     aid, t = uuid.uuid4().hex, now()
     with _store.lock, db() as d:
         if parent_id and not d.execute("SELECT 1 FROM kb_articles WHERE id = ? AND space_id = ?", (parent_id, space_id)).fetchone():
             raise HTTPException(422, "That parent article isn't in this space.")
+        if folder and d.execute("SELECT 1 FROM kb_articles WHERE space_id = ? AND parent_id IS ? AND folder = 1 AND lower(title) = lower(?)",
+                                (space_id, parent_id, title)).fetchone():
+            raise HTTPException(409, "There's already a folder with that name here.")
         pos = d.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM kb_articles WHERE space_id = ? AND parent_id IS ?",
                         (space_id, parent_id)).fetchone()[0]
         d.execute("INSERT INTO kb_articles (id, space_id, parent_id, position, title, draft_title, draft_body, draft_by, draft_by_name, "
@@ -374,7 +402,42 @@ def _create(user: KBUser, space_id: str, parent_id: str | None, title: str, html
                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 6, ?, ?, ?, ?, ?, ?)",
                   (aid, space_id, parent_id, pos, title[:200], title[:200], kbhtml.clean(html), user.email, user.name, t, user.email, user.name,
                    user.email, user.name, t, user.email, user.name, t))
+        if folder:
+            d.execute("UPDATE kb_articles SET folder = 1, draft_title = NULL, draft_body = NULL, draft_by = NULL, draft_by_name = NULL, "
+                      "draft_at = NULL, review_months = 0, owner = '', owner_name = '' WHERE id = ?", (aid,))
     return {"id": aid}
+
+
+class FolderIn(BaseModel):
+    spaceId: str | None = None
+    parentId: str | None = None
+    name: str = Field(default="", max_length=200)
+
+
+@router.post("/api/folders")
+def add_folder(body: FolderIn, user: KBUser = Depends(editor)):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "Give the folder a name.")
+    _space(body.spaceId or "")
+    return _create(user, body.spaceId, body.parentId, name, "", folder=True)
+
+
+@router.patch("/api/folders/{fid}")
+def rename_folder(fid: str, body: FolderIn, user: KBUser = Depends(editor)):
+    r = _article(fid, user)
+    name = body.name.strip()
+    if not r["folder"]:
+        raise HTTPException(422, "That's an article, not a folder.")
+    if not name:
+        raise HTTPException(422, "Give the folder a name.")
+    with _store.lock, db() as d:
+        if d.execute("SELECT 1 FROM kb_articles WHERE space_id = ? AND parent_id IS ? AND folder = 1 AND lower(title) = lower(?) AND id != ?",
+                     (r["space_id"], r["parent_id"], name, fid)).fetchone():
+            raise HTTPException(409, "There's already a folder with that name here.")
+        d.execute("UPDATE kb_articles SET title = ?, updated_by = ?, updated_by_name = ?, updated_at = ? WHERE id = ?",
+                  (name, user.email, user.name, now(), fid))
+    return _full(_article(fid, user), user)
 
 
 def _full(r, user: KBUser) -> dict:
@@ -389,18 +452,21 @@ def _full(r, user: KBUser) -> dict:
         space = d.execute("SELECT id, name FROM kb_spaces WHERE id = ?", (r["space_id"],)).fetchone()
         crumbs, p = [], r["parent_id"]
         while p and len(crumbs) < 20:
-            x = d.execute("SELECT id, parent_id, title, draft_title, published FROM kb_articles WHERE id = ?", (p,)).fetchone()
+            x = d.execute("SELECT id, parent_id, title, draft_title, published, folder FROM kb_articles WHERE id = ?", (p,)).fetchone()
             if not x:
                 break
-            if x["published"] or user.can_edit:
-                crumbs.insert(0, {"id": x["id"], "title": x["title"] or x["draft_title"] or "Untitled"})
+            if _visible(x, user):
+                crumbs.insert(0, {"id": x["id"], "title": x["title"] or x["draft_title"] or "Untitled", "folder": bool(x["folder"])})
             p = x["parent_id"]
         children = d.execute("SELECT * FROM kb_articles WHERE parent_id = ? ORDER BY position, title", (aid,)).fetchall()
+        everything = d.execute("SELECT id, parent_id, published, folder FROM kb_articles WHERE space_id = ?", (r["space_id"],)).fetchall() \
+            if children and not user.can_edit else []
+    shown = _shown(everything, user) if everything else None
     counts = {x["helpful"]: x["n"] for x in fb}
     out = {**_summary(r), "body": r["body"] if r["published"] else "", "version": r["version"], "reviewMonths": r["review_months"],
            "reviewedAt": r["reviewed_at"], "publishedAt": r["published_at"], "createdAt": r["created_at"], "createdByName": r["created_by_name"],
            "headings": kbhtml.headings(r["body"]), "space": {"id": space["id"], "name": space["name"]} if space else None, "crumbs": crumbs,
-           "children": [_summary(c) for c in children if _visible(c, user)],
+           "children": [_summary(c) for c in children if shown is None or c["id"] in shown],
            "comments": [{"id": c["id"], "author": c["author"], "authorName": c["author_name"], "body": c["body"], "createdAt": c["created_at"],
                          "canDelete": user.admin or c["author"] == user.email} for c in comments],
            "feedback": {"yes": counts.get(1, 0), "no": counts.get(0, 0), "mine": None if not mine else bool(mine["helpful"]),
@@ -429,6 +495,7 @@ class DraftIn(BaseModel):
 @router.put("/api/articles/{aid}/draft")
 def save_draft(aid: str, body: DraftIn, user: KBUser = Depends(editor)):
     r = _article(aid, user)
+    _not_folder(r)
     if body.base is not None and r["draft_at"] and r["draft_at"] != body.base and r["draft_by"] != user.email:
         raise HTTPException(409, f"{r['draft_by_name'] or r['draft_by']} changed this draft since you opened it. Reload to see their changes.")
     try:
@@ -459,6 +526,7 @@ class PublishIn(BaseModel):
 @router.post("/api/articles/{aid}/publish")
 def publish(aid: str, body: PublishIn, user: KBUser = Depends(editor)):
     r = _article(aid, user)
+    _not_folder(r)
     if r["draft_body"] is None:
         raise HTTPException(409, "There's nothing new to publish.")
     title = (r["draft_title"] or r["title"] or "").strip()
@@ -507,7 +575,7 @@ class MetaIn(BaseModel):
 
 @router.patch("/api/articles/{aid}")
 def edit_meta(aid: str, body: MetaIn, user: KBUser = Depends(editor)):
-    _article(aid, user)
+    _not_folder(_article(aid, user))
     f = {}
     if body.tags is not None:
         tags = []
@@ -544,6 +612,7 @@ def edit_meta(aid: str, body: MetaIn, user: KBUser = Depends(editor)):
 @router.post("/api/articles/{aid}/reviewed")
 def mark_reviewed(aid: str, user: KBUser = Depends(editor)):
     r = _article(aid, user)
+    _not_folder(r)
     months = r["review_months"] or 6
     with _store.lock, db() as d:
         d.execute("UPDATE kb_articles SET reviewed_at = ?, review_by = ? WHERE id = ?",
@@ -592,7 +661,7 @@ def delete_article(aid: str, user: KBUser = Depends(editor)):
         sub = [x[0] for x in d.execute("""WITH RECURSIVE sub(id) AS (SELECT ? UNION ALL SELECT a.id FROM kb_articles a JOIN sub ON a.parent_id = sub.id)
                                           SELECT id FROM sub""", (aid,))]
         space = d.execute("SELECT name FROM kb_spaces WHERE id = ?", (r["space_id"],)).fetchone()
-        _store.bin.put(d, kind="Knowledge base article", label=r["title"] or r["draft_title"] or "Untitled",
+        _store.bin.put(d, kind="Knowledge base folder" if r["folder"] else "Knowledge base article", label=r["title"] or r["draft_title"] or "Untitled",
                        context=(space["name"] if space else "") + (f" · with {len(sub) - 1} under it" if len(sub) > 1 else ""),
                        table="kb_articles", where={"id": aid}, by=user.email, tool=TOOL)
         d.execute("DELETE FROM kb_articles WHERE id = ?", (aid,))
@@ -634,7 +703,7 @@ def restore_version(aid: str, n: int, user: KBUser = Depends(editor)):
 
 @router.post("/api/articles/{aid}/files")
 async def upload(aid: str, request: Request, user: KBUser = Depends(editor)):
-    _article(aid, user)
+    _not_folder(_article(aid, user))
     data = await request.body()
     name = (request.headers.get("x-file-name") or "file").strip()
     try:
@@ -679,7 +748,7 @@ def _image_type(b: bytes) -> str | None:
 @router.post("/api/articles/{aid}/embed")
 async def upload_page(aid: str, request: Request, user: KBUser = Depends(editor)):
     """A web page kept with its own design, to show in the article (see kbhtml.embed_page)."""
-    _article(aid, user)
+    _not_folder(_article(aid, user))
     from urllib.parse import unquote
     name = unquote(request.headers.get("x-file-name") or "page.html")
     try:
@@ -748,7 +817,7 @@ def search(q: str = "", space: str = "", user: KBUser = Depends(require)):
             seen = {r["id"] for r in rows}
             like = "%" + "%".join(words) + "%"
             for r in d.execute("SELECT a.*, s.name AS space_name FROM kb_articles a JOIN kb_spaces s ON s.id = a.space_id "
-                               "WHERE a.published = 0 AND lower(COALESCE(a.draft_title, a.title)) LIKE ? LIMIT 20", (like,)):
+                               "WHERE a.published = 0 AND a.folder = 0 AND lower(COALESCE(a.draft_title, a.title)) LIKE ? LIMIT 20", (like,)):
                 if r["id"] not in seen:
                     out.append(_summary(r, {"snippet": "", "spaceName": r["space_name"]}))
     return {"results": out}
@@ -780,7 +849,7 @@ def titles(q: str = "", user: KBUser = Depends(require)):
     like = "%" + "%".join(re.findall(r"\w+", q.lower())) + "%"
     with db() as d:
         rows = d.execute("SELECT a.*, s.name AS space_name FROM kb_articles a JOIN kb_spaces s ON s.id = a.space_id "
-                         "WHERE lower(COALESCE(NULLIF(a.title, ''), a.draft_title)) LIKE ? ORDER BY a.title LIMIT 12", (like,)).fetchall()
+                         "WHERE a.folder = 0 AND lower(COALESCE(NULLIF(a.title, ''), a.draft_title)) LIKE ? ORDER BY a.title LIMIT 12", (like,)).fetchall()
     return {"articles": [_summary(r, {"spaceName": r["space_name"]}) for r in rows if _visible(r, user)]}
 
 
@@ -793,6 +862,7 @@ class CommentIn(BaseModel):
 @router.post("/api/articles/{aid}/comments")
 def add_comment(aid: str, body: CommentIn, user: KBUser = Depends(require)):
     r = _article(aid, user)
+    _not_folder(r)
     text = body.body.strip()
     if not text:
         raise HTTPException(422, "Write a comment first.")
@@ -826,6 +896,7 @@ class FeedbackIn(BaseModel):
 @router.post("/api/articles/{aid}/feedback")
 def feedback(aid: str, body: FeedbackIn, user: KBUser = Depends(require)):
     r = _article(aid, user)
+    _not_folder(r)
     with _store.lock, db() as d:
         d.execute("INSERT INTO kb_feedback (article_id, email, name, helpful, note, at) VALUES (?, ?, ?, ?, ?, ?) "
                   "ON CONFLICT(article_id, email) DO UPDATE SET helpful = excluded.helpful, note = excluded.note, at = excluded.at, name = excluded.name",
@@ -939,7 +1010,7 @@ def _check_link(kind: str, ref: str, label: str, user: KBUser) -> tuple[str, str
 
 @router.post("/api/articles/{aid}/links")
 def add_link(aid: str, body: LinkIn, user: KBUser = Depends(editor)):
-    _article(aid, user)
+    _not_folder(_article(aid, user))
     ref, label = _check_link(body.kind, body.ref, body.label.strip(), user)
     with _store.lock, db() as d:
         d.execute("INSERT OR REPLACE INTO kb_links (article_id, kind, ref, label) VALUES (?, ?, ?, ?)", (aid, body.kind, ref, label))

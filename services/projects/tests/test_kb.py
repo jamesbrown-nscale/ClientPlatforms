@@ -144,7 +144,7 @@ def test_search_tree_move_and_bin(c):
     assert c.post(f"/kb/api/articles/{b}/move", headers=AMY, json={"spaceId": s1, "parentId": a}).status_code == 422   # not under itself
     c.post(f"/kb/api/articles/{b}/move", headers=AMY, json={"spaceId": s2})
     assert {x["id"] for x in c.get("/kb/api/tree", headers=AMY, params={"space": s2}).json()["articles"]} == {a, b}
-    assert c.get(f"/kb/api/articles/{a}", headers=AMY).json()["crumbs"] == [{"id": b, "title": "Escrow keys"}]
+    assert c.get(f"/kb/api/articles/{a}", headers=AMY).json()["crumbs"] == [{"id": b, "title": "Escrow keys", "folder": False}]
 
     # Deleting b takes a with it, into the bin; restoring puts both back, searchable again.
     assert c.delete(f"/kb/api/articles/{b}", headers=VIC).status_code == 403
@@ -272,3 +272,50 @@ def test_keep_a_page_with_its_design(c):
     up = c.post(f"/kb/api/articles/{a['id']}/embed", headers={**AMY, "X-File-Name": "x.html"}, content=b"<p>Hello</p>").json()
     assert up["url"].startswith("/kb/api/embed/")
     assert "data-src" not in kbhtml.clean('<div class="kb-embed" data-src="https://evil.example/x"></div>')
+
+
+def test_folders(c):
+    sid = space(c)
+    assert c.post("/kb/api/folders", headers=VIC, json={"spaceId": sid, "name": "Macs"}).status_code == 403
+    assert c.post("/kb/api/folders", headers=AMY, json={"spaceId": sid, "name": " "}).status_code == 422
+    macs = c.post("/kb/api/folders", headers=AMY, json={"spaceId": sid, "name": "Macs"}).json()["id"]
+    assert c.post("/kb/api/folders", headers=AMY, json={"spaceId": sid, "name": "macs"}).status_code == 409   # same name, same place
+    jamf = c.post("/kb/api/folders", headers=AMY, json={"spaceId": sid, "parentId": macs, "name": "Jamf"}).json()["id"]
+    empty = c.post("/kb/api/folders", headers=AMY, json={"spaceId": sid, "name": "Later"}).json()["id"]
+    a1 = article(c, sid, "Enrol a Mac", parentId=jamf)
+    a2 = article(c, sid, "Draft only", parentId=jamf, publish=False)
+
+    # A folder has no text: it can't be drafted, published, commented on or linked.
+    assert c.put(f"/kb/api/articles/{macs}/draft", headers=AMY, json={"title": "x", "body": "<p>x</p>"}).status_code == 422
+    assert c.post(f"/kb/api/articles/{macs}/comments", headers=AMY, json={"body": "hi"}).status_code == 422
+
+    # Editors see every folder; readers see only folders that hold something published.
+    t = {a["id"]: a for a in c.get(f"/kb/api/tree?space={sid}", headers=AMY).json()["articles"]}
+    assert t[macs]["folder"] and t[jamf]["parentId"] == macs and t[a1]["parentId"] == jamf and empty in t and a2 in t
+    t = {a["id"]: a for a in c.get(f"/kb/api/tree?space={sid}", headers=VIC).json()["articles"]}
+    assert set(t) == {macs, jamf, a1} and t[a1]["parentId"] == jamf
+    f = c.get(f"/kb/api/articles/{jamf}", headers=VIC).json()
+    assert f["folder"] and [x["id"] for x in f["children"]] == [a1] and f["crumbs"] == [{"id": macs, "title": "Macs", "folder": True}]
+    assert c.get(f"/kb/api/articles/{a1}", headers=VIC).json()["crumbs"][-1]["title"] == "Jamf"
+
+    # Folders don't count as articles, and aren't in search, titles or home.
+    sp = next(s for s in c.get("/kb/api/spaces", headers=AMY).json()["spaces"] if s["id"] == sid)
+    assert sp["articles"] == 2
+    assert c.get("/kb/api/spaces", headers=VIC).json()["spaces"][0]["articles"] == 1
+    assert not c.get("/kb/api/search?q=jamf", headers=AMY).json()["results"]
+    assert not c.get("/kb/api/titles?q=macs", headers=AMY).json()["articles"]
+    assert c.get("/kb/api/home", headers=AMY).json()["total"] == 1
+
+    # Rename, move a folder into another, and import into one.
+    assert c.patch(f"/kb/api/folders/{jamf}", headers=AMY, json={"name": "Jamf Pro"}).json()["title"] == "Jamf Pro"
+    assert c.patch(f"/kb/api/folders/{a1}", headers=AMY, json={"name": "x"}).status_code == 422
+    assert c.post(f"/kb/api/articles/{macs}/move", headers=AMY, json={"spaceId": sid, "parentId": jamf}).status_code == 422   # not into itself
+    c.post(f"/kb/api/articles/{empty}/move", headers=AMY, json={"spaceId": sid, "parentId": macs})
+    r = c.post(f"/kb/api/import?space={sid}&parent={empty}", headers={**AMY, "X-File-Name": "page.html"},
+               content=b"<html><title>Wi-Fi</title><body><h1>Wi-Fi</h1><p>Join it.</p></body></html>")
+    assert r.status_code == 200, r.text
+    assert c.get(f"/kb/api/articles/{r.json()['articles'][0]['id']}", headers=AMY).json()["parentId"] == empty
+
+    # Deleting a folder takes everything in it to the recycle bin.
+    assert c.delete(f"/kb/api/articles/{macs}", headers=AMY).json()["deleted"] == 6
+    assert c.get(f"/kb/api/tree?space={sid}", headers=AMY).json()["articles"] == []

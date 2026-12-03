@@ -75,6 +75,8 @@
   .tree .row.on { background: var(--surface); }
   .tree .row a { flex: 1; min-width: 0; padding: 4px 4px; color: var(--text); text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
   .tree .row.unpub a { color: var(--muted); font-style: italic; }
+  .fi { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; color: var(--muted); flex-shrink: 0; }
+  .acard b .fi { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; color: var(--primary); }
   .tree .tw { width: 18px; height: 18px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; }
   .tree .tw svg { width: 12px; height: 12px; transition: transform .12s; }
   .tree .tw[aria-expanded=true] svg { transform: rotate(90deg); }
@@ -307,6 +309,7 @@ const ICON = {
   link: I('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   chev: I('<path d="m9 18 6-6-6-6"/>'), up: I('<path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.3l-1.4 8a2 2 0 0 1-2 1.7H7V10l4-8a3 3 0 0 1 3 3.9z"/>'),
   down: I('<path d="M17 14V2M9 18.1 10 14H4.2a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.6 2H17v12l-4 8a3 3 0 0 1-3-3.9z"/>'),
+  folder: I('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>'),
   book: I('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'),
 };
 const SPACE_ICONS = { book: ICON.book, laptop: I('<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>'), users: I('<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7"/>'),
@@ -373,7 +376,7 @@ function drawSpaces() {
       <div class="sh"><button class="ib tw" data-tog="${esc(s.id)}" aria-expanded="${OPEN.has('s:' + s.id)}" aria-label="Show ${esc(s.name)}'s articles" style="width:20px;height:20px">${ICON.chev}</button>
         <a href="#/s/${esc(s.id)}" class="${OPEN_SPACE === s.id && ROUTE.kind === 's' ? 'on' : ''}">${SPACE_ICONS[s.icon] || ICON.book}<span style="overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</span></a>
         <span class="n">${s.articles}</span>
-        ${ME.canEdit ? `<button class="ib" data-new="${esc(s.id)}" title="New article in ${esc(s.name)}" aria-label="New article in ${esc(s.name)}">${ICON.plus}</button>` : ''}
+        ${ME.canEdit ? `<button class="ib" data-new="${esc(s.id)}" title="New article or folder in ${esc(s.name)}" aria-label="New article or folder in ${esc(s.name)}" aria-haspopup="menu">${ICON.plus}</button>` : ''}
         ${ME.admin ? `<button class="ib" data-smenu="${esc(s.id)}" title="Space options" aria-label="${esc(s.name)} options">${ICON.more}</button>` : ''}</div>
       <ul class="tree" data-tree="${esc(s.id)}" ${OPEN.has('s:' + s.id) ? '' : 'hidden'}></ul></div>`).join('')
     : `<div class="muted" style="padding:6px 8px">${ME.admin ? 'No spaces yet. Add one with +.' : 'Nothing here yet.'}</div>`;
@@ -392,10 +395,11 @@ function drawTree(sid) {
   const cur = ROUTE.kind === 'a' ? ROUTE.id : '';
   const row = a => {
     const ch = kids(a.id), open = OPEN.has(a.id);
-    return `<li data-id="${esc(a.id)}"><div class="row ${a.id === cur ? 'on' : ''} ${a.published ? '' : 'unpub'}" draggable="${ME.canEdit}" data-row="${esc(a.id)}">
-      <button class="tw ${ch.length ? '' : 'none'}" data-tog="${esc(a.id)}" aria-expanded="${open}" aria-label="Show what's under ${esc(a.title)}">${ICON.chev}</button>
-      <a href="#/a/${esc(a.id)}" title="${esc(a.title)}${a.published ? '' : ' (draft)'}">${esc(a.title)}</a>
-      ${ME.canEdit ? `<button class="ib add" data-newunder="${esc(a.id)}" data-space="${esc(sid)}" title="New article under this one" aria-label="New article under ${esc(a.title)}">${ICON.plus}</button>` : ''}</div>
+    const draft = !a.published && !a.folder;
+    return `<li data-id="${esc(a.id)}"><div class="row ${a.id === cur ? 'on' : ''} ${draft ? 'unpub' : ''} ${a.folder ? 'folder' : ''}" draggable="${ME.canEdit}" data-row="${esc(a.id)}">
+      <button class="tw ${ch.length ? '' : 'none'}" data-tog="${esc(a.id)}" aria-expanded="${open}" aria-label="Show what's ${a.folder ? 'in' : 'under'} ${esc(a.title)}">${ICON.chev}</button>
+      <a href="#/a/${esc(a.id)}" title="${esc(a.title)}${draft ? ' (draft)' : ''}">${a.folder ? ICON.folder.replace('<svg', '<svg class="fi"') : ''}${esc(a.title)}</a>
+      ${ME.canEdit ? `<button class="ib add" data-newunder="${esc(a.id)}" data-space="${esc(sid)}" title="New article or folder ${a.folder ? 'in' : 'under'} ${esc(a.title)}" aria-label="New article or folder ${a.folder ? 'in' : 'under'} ${esc(a.title)}" aria-haspopup="menu">${ICON.plus}</button>` : ''}</div>
       ${ch.length ? `<ul ${open ? '' : 'hidden'}>${ch.map(row).join('')}</ul>` : ''}</li>`;
   };
   ul.innerHTML = list.length ? kids(null).map(row).join('') : `<li class="muted" style="padding:4px 8px 6px 22px">No articles yet</li>`;
@@ -421,8 +425,8 @@ $('spaces').addEventListener('click', async e => {
     else { const ul = t.closest('li').querySelector(':scope > ul'); if (ul) ul.hidden = !open; }
     return;
   }
-  const n = e.target.closest('[data-new]'); if (n) return newArticle(n.dataset.new, null);
-  const u = e.target.closest('[data-newunder]'); if (u) return newArticle(u.dataset.space, u.dataset.newunder);
+  const n = e.target.closest('[data-new]'); if (n) return addMenu(n, n.dataset.new, null);
+  const u = e.target.closest('[data-newunder]'); if (u) return addMenu(u, u.dataset.space, u.dataset.newunder);
   const m = e.target.closest('[data-smenu]'); if (m) return spaceMenu(m, SPACES.find(s => s.id === m.dataset.smenu));
 });
 // Drag an article: onto another to put it under, or above/below to put it next to it.
@@ -521,7 +525,33 @@ $('addSpace').onclick = () => spaceDialog(null);
 
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('q').value.trim(); if (v) location.hash = '#/search?q=' + encodeURIComponent(v); } });
 
-/* ---------- New article ---------- */
+/* ---------- New article or folder ---------- */
+function addMenu(anchor, spaceId, parentId) {
+  popMenu(anchor, [
+    { label: 'New article', run: () => newArticle(spaceId, parentId) },
+    { label: 'New folder…', run: () => newFolder(spaceId, parentId) },
+  ]);
+}
+async function newFolder(spaceId, parentId) {
+  const parent = parentId && (TREE[spaceId] || []).find(a => a.id === parentId);
+  const sp = SPACES.find(s => s.id === spaceId);
+  const name = await cp.prompt({ title: 'New folder', message: `In ${parent ? parent.title : sp?.name || 'this space'}. Folders group articles; drag articles into them in the sidebar.`, label: 'Folder name', value: '' });
+  if (!name || !name.trim()) return;
+  try {
+    const r = await send('folders', { spaceId, parentId, name: name.trim() });
+    OPEN.add('s:' + spaceId); if (parentId) OPEN.add(parentId); OPEN.add(r.id); keepOpen();
+    delete TREE[spaceId];
+    loadSpaces();
+    location.hash = '#/a/' + r.id;
+  } catch (x) { fail(x); }
+}
+// An article or folder as a card, in a space or folder's contents.
+function cardOf(c, list) {
+  const n = (list || []).filter(x => x.parentId === c.id).length;
+  const sub = c.folder ? (n ? `${n} inside` : 'Empty folder')
+    : `${c.published ? `Updated ${when(c.updatedAt)}` : '<span class="chip draft">Draft</span>'}${n ? ` · ${n} under it` : ''}${c.stale ? ' · <span class="chip stale">Review overdue</span>' : ''}`;
+  return `<a class="acard" href="#/a/${esc(c.id)}"><b>${c.folder ? ICON.folder.replace('<svg', '<svg class="fi"') : ''}${esc(c.title)}</b><span class="muted">${sub}</span></a>`;
+}
 async function newArticle(spaceId, parentId) {
   let tpls = [];
   try { tpls = (await api('templates')).templates; } catch {}
@@ -530,7 +560,7 @@ async function newArticle(spaceId, parentId) {
   const sp = SPACES.find(s => s.id === spaceId);
   const parent = parentId && (TREE[spaceId] || []).find(a => a.id === parentId);
   d.innerHTML = `<form method="dialog"><h2>New article</h2>
-    <p class="muted" style="margin:0">In ${esc(sp?.name || 'this space')}${parent ? ', under ' + esc(parent.title) : ''}. It starts as a draft only editors see, until you publish it.</p>
+    <p class="muted" style="margin:0">In ${esc(sp?.name || 'this space')}${parent ? (parent.folder ? ', in the folder ' : ', under ') + esc(parent.title) : ''}. It starts as a draft only editors see, until you publish it.</p>
     <label class="f" for="naTitle">Title</label><input type="text" id="naTitle" maxlength="200" style="width:100%" placeholder="Enrol a Mac in Jamf" required>
     <label class="f">Start from</label>
     <div class="pick"><label><input type="radio" name="tpl" value="" checked><span><b>Blank page</b></span></label>
@@ -586,13 +616,13 @@ async function showSpace(sid) {
   await loadTree(sid, true);
   const list = TREE[sid] || [];
   const top = list.filter(a => !a.parentId).sort((a, b) => a.position - b.position);
-  const count = id => list.filter(a => a.parentId === id).length;
   view().innerHTML = `<div class="ahead"><h1 style="display:flex;gap:10px;align-items:center">${(SPACE_ICONS[s.icon] || ICON.book).replace('<svg', '<svg style="width:26px;height:26px;color:var(--primary)"')}${esc(s.name)}</h1>
-      <div class="acts">${ME.canEdit ? `<button class="btn primary" id="spNew">${ICON.plus}New article</button>` : ''}${ME.admin ? `<button class="btn" id="spMore" aria-label="Space options">${ICON.more}</button>` : ''}</div></div>
+      <div class="acts">${ME.canEdit ? `<button class="btn" id="spFolder">${ICON.folder}New folder</button><button class="btn primary" id="spNew">${ICON.plus}New article</button>` : ''}${ME.admin ? `<button class="btn" id="spMore" aria-label="Space options">${ICON.more}</button>` : ''}</div></div>
     ${s.description ? `<p class="muted" style="font-size:14px;margin:6px 0 0">${esc(s.description)}</p>` : ''}
-    <div class="sect" style="border:0;margin-top:14px;padding-top:0">${top.length ? `<div class="kids">${top.map(a => `<a class="acard" href="#/a/${esc(a.id)}"><b>${esc(a.title)}</b><span class="muted">${a.published ? `Updated ${when(a.updatedAt)}` : '<span class="chip draft">Draft</span>'}${count(a.id) ? ` · ${count(a.id)} under it` : ''}${a.stale ? ' · <span class="chip stale">Review overdue</span>' : ''}</span></a>`).join('')}</div>`
+    <div class="sect" style="border:0;margin-top:14px;padding-top:0">${top.length ? `<div class="kids">${top.map(a => cardOf(a, list)).join('')}</div>`
       : `<div class="empty">No articles in this space yet.${ME.canEdit ? '<br><br><button class="btn primary" id="spFirst">Write the first one</button>' : ''}</div>`}</div>`;
   $('spNew')?.addEventListener('click', () => newArticle(sid, null));
+  $('spFolder')?.addEventListener('click', () => newFolder(sid, null));
   $('spFirst')?.addEventListener('click', () => newArticle(sid, null));
   $('spMore')?.addEventListener('click', e => spaceMenu(e.currentTarget, s));
 }
@@ -625,6 +655,7 @@ const LINK_HREF = l => ({ user: `/users/#${encodeURIComponent(l.ref)}`, plan: `/
 async function showArticle(aid, data) {
   const a = data || await api(`articles/${aid}?view=1`);
   CUR = a; OPEN_SPACE = a.spaceId;
+  if (a.folder) return showFolder(a);
   revealInTree(a);
   const pubBody = a.published ? a.body : '';
   const toc = (a.headings || []).filter(h => h.level <= 3);
@@ -648,7 +679,7 @@ async function showArticle(aid, data) {
       <article class="kb-body" id="aBody">${pubBody || (a.draft ? '<p class="muted">Not published yet. <a href="#/a/' + esc(a.id) + '/edit">Open the draft</a>.</p>' : '<p class="muted">Nothing here yet.</p>')}</article>
       ${toc.length >= 3 ? `<nav class="toc" aria-label="On this page"><b>On this page</b>${toc.map((h, i) => `<a href="#" data-h="${i}" class="l${h.level}">${esc(h.text)}</a>`).join('')}</nav>` : ''}
     </div>
-    ${a.children.length ? `<div class="sect"><h2>In this section</h2><div class="kids">${a.children.map(c => `<a class="acard" href="#/a/${esc(c.id)}"><b>${esc(c.title)}</b><span class="muted">${c.published ? 'Updated ' + when(c.updatedAt) : '<span class="chip draft">Draft</span>'}</span></a>`).join('')}</div></div>` : ''}
+    ${a.children.length ? `<div class="sect"><h2>In this section</h2><div class="kids">${a.children.map(c => cardOf(c, TREE[a.spaceId])).join('')}</div></div>` : ''}
     ${a.links.length || ME.canEdit ? `<div class="sect noprint"><h2>Related ${ME.canEdit ? `<button class="btn small" id="aLink">${ICON.plus}Link</button>` : ''}</h2>
       ${a.links.length ? `<div class="links">${a.links.map(l => `<span class="chip" title="${esc(kindName(l.kind))}"><span class="muted" style="font-size:11px">${esc(kindName(l.kind))}</span> ${LINK_HREF(l) ? `<a href="${LINK_HREF(l)}">${esc(l.label)}</a>` : esc(l.label)}${ME.canEdit ? `<button data-unlink="${esc(l.kind)}|${esc(l.ref)}" aria-label="Remove link to ${esc(l.label)}">×</button>` : ''}</span>`).join('')}</div>`
         : '<div class="muted">Link this to people, devices, platforms, departments, plans or projects, and it shows up there (on a user\'s panel, a plan, a project).</div>'}</div>` : ''}
@@ -688,6 +719,38 @@ async function showArticle(aid, data) {
   };
 }
 
+async function showFolder(a) {
+  OPEN.add(a.id);
+  revealInTree(a);
+  await loadTree(a.spaceId, true);
+  const crumbs = `<nav class="crumbs" aria-label="Where this is"><a href="#/s/${esc(a.space?.id)}">${esc(a.space?.name || '')}</a>${a.crumbs.map(c => ` › <a href="#/a/${esc(c.id)}">${esc(c.title)}</a>`).join('')}</nav>`;
+  view().innerHTML = `${crumbs}
+    <div class="ahead"><h1 style="display:flex;gap:10px;align-items:center">${ICON.folder.replace('<svg', '<svg style="width:26px;height:26px;color:var(--primary);flex-shrink:0"')}${esc(a.title)}</h1>
+      <div class="acts">${ME.canEdit ? `<button class="btn" id="fFolder">${ICON.folder}New folder</button><button class="btn primary" id="fNew">${ICON.plus}New article</button>` : ''}
+        <button class="btn" id="aMore" aria-label="More">${ICON.more}</button></div></div>
+    <div class="sect" style="border:0;margin-top:14px;padding-top:0">${a.children.length ? `<div class="kids">${a.children.map(c => cardOf(c, TREE[a.spaceId])).join('')}</div>`
+      : `<div class="empty">This folder is empty.${ME.canEdit ? '<br>Add an article, or drag articles onto it in the sidebar.<br><br><button class="btn primary" id="fFirst">Write the first one</button>' : ''}</div>`}</div>`;
+  $('fNew')?.addEventListener('click', () => newArticle(a.spaceId, a.id));
+  $('fFirst')?.addEventListener('click', () => newArticle(a.spaceId, a.id));
+  $('fFolder')?.addEventListener('click', () => newFolder(a.spaceId, a.id));
+  $('aMore').onclick = e => popMenu(e.currentTarget, [
+    { label: 'Copy link', run: async () => { try { await navigator.clipboard.writeText(location.origin + '/kb/#/a/' + a.id); } catch {} } },
+    ME.canEdit && { label: 'Rename…', run: async () => {
+      const name = await cp.prompt({ title: 'Rename folder', label: 'Folder name', value: a.title });
+      if (!name || !name.trim() || name.trim() === a.title) return;
+      try { const r = await send(`folders/${a.id}`, { name: name.trim() }, 'PATCH'); delete TREE[a.spaceId]; showFolder(r); } catch (x) { fail(x); }
+    } },
+    ME.canEdit && { label: 'Move…', run: () => moveDialog(a) },
+    ME.canEdit && { label: 'Delete…', danger: true, run: async () => {
+      const list = TREE[a.spaceId] || [], inside = new Set([a.id]);
+      let grew = true; while (grew) { grew = false; for (const x of list) if (x.parentId && inside.has(x.parentId) && !inside.has(x.id)) { inside.add(x.id); grew = true; } }
+      const n = inside.size - 1;
+      if (!(await cp.confirm({ title: `Delete the folder ${a.title}?`, message: `It goes to the recycle bin for 30 days${n ? `, with the ${n === 1 ? 'one thing' : n + ' things'} in it` : ''}.`, confirm: 'Delete', danger: true, match: n ? a.title : undefined }))) return;
+      try { await api(`articles/${a.id}`, { method: 'DELETE' }); delete TREE[a.spaceId]; loadSpaces(); location.hash = a.crumbs.length ? `#/a/${a.crumbs[a.crumbs.length - 1].id}` : `#/s/${a.spaceId}`; } catch (x) { fail(x); }
+    } },
+  ]);
+}
+
 function articleMenu(btn, a) {
   popMenu(btn, [
     { label: 'Copy link', run: async () => { try { await navigator.clipboard.writeText(location.origin + '/kb/#/a/' + a.id); } catch {} } },
@@ -712,7 +775,7 @@ function articleMenu(btn, a) {
 async function moveDialog(a) {
   const d = document.createElement('dialog');
   d.className = 'kd';
-  d.innerHTML = `<form method="dialog"><h2>Move ${esc(a.title)}</h2><p class="muted" style="margin:0">Articles under it move with it. You can also drag articles in the sidebar.</p>
+  d.innerHTML = `<form method="dialog"><h2>Move ${esc(a.title)}</h2><p class="muted" style="margin:0">${a.folder ? 'Everything in it moves with it.' : 'Articles under it move with it.'} You can also drag ${a.folder ? 'folders and articles' : 'articles'} in the sidebar.</p>
     <label class="f" for="mvSpace">Space</label><select id="mvSpace" style="width:100%">${SPACES.map(s => `<option value="${esc(s.id)}" ${s.id === a.spaceId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
     <label class="f" for="mvParent">Under</label><select id="mvParent" style="width:100%"></select>
     <div class="notice" id="mvErr" hidden style="margin-top:12px"></div>
@@ -725,7 +788,7 @@ async function moveDialog(a) {
     let grew = true; while (grew) { grew = false; for (const x of list) if (x.parentId && bad.has(x.parentId) && !bad.has(x.id)) { bad.add(x.id); grew = true; } }
     const depth = x => { let n = 0, p = x.parentId; while (p && n < 10) { n++; p = list.find(y => y.id === p)?.parentId; } return n; };
     const order = []; const walk = p => list.filter(x => (x.parentId || null) === p).sort((x, y) => x.position - y.position).forEach(x => { order.push(x); walk(x.id); }); walk(null);
-    $('mvParent').innerHTML = `<option value="">The top of the space</option>` + order.filter(x => !bad.has(x.id)).map(x => `<option value="${esc(x.id)}" ${x.id === a.parentId ? 'selected' : ''}>${'  '.repeat(depth(x)).replace(/ /g, ' ')}${esc(x.title)}</option>`).join('');
+    $('mvParent').innerHTML = `<option value="">The top of the space</option>` + order.filter(x => !bad.has(x.id)).map(x => `<option value="${esc(x.id)}" ${x.id === a.parentId ? 'selected' : ''}>${'  '.repeat(depth(x)).replace(/ /g, ' ')}${x.folder ? '📁 ' : ''}${esc(x.title)}</option>`).join('');
   };
   $('mvSpace').onchange = fill; await fill();
   d.querySelector('form').onsubmit = async e => {
@@ -836,6 +899,7 @@ async function askLink({ title, label, value, link }) {
 async function showEditor(aid) {
   if (!ME.canEdit) { location.hash = '#/a/' + aid; return; }
   const a = await api(`articles/${aid}`);
+  if (a.folder) { history.replaceState(null, '', '#/a/' + aid); return showFolder(a); }
   CUR = a; OPEN_SPACE = a.spaceId;
   revealInTree(a);
   const startTitle = a.draft ? a.draft.title : a.title;
@@ -1082,6 +1146,7 @@ async function importDialog() {
     <ul class="muted" style="margin:8px 0 0;padding-left:18px"><li><b>Word</b>: a .docx file</li><li><b>A web page or Confluence page</b> saved as HTML (.html): keep its design, or turn it into text</li>
       <li><b>Confluence space</b>: Space settings → Export space → HTML, then the .zip it makes. Its page tree is kept.</li></ul>
     <label class="f" for="imSpace">Into</label><select id="imSpace" style="width:100%">${SPACES.map(s => `<option value="${esc(s.id)}" ${s.id === here ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+    <label class="f" for="imFolder">Folder</label><select id="imFolder" style="width:100%"></select>
     <label class="f" for="imFile">File</label><input type="file" id="imFile" accept=".docx,.html,.htm,.zip" required>
     <div id="imHow" hidden><label class="f">A web page</label><div class="pick" style="margin-top:0">
       <label><input type="radio" name="imKeep" value="1" checked><span><b>Keep its design</b><br><span class="muted">Shown exactly as it looks, inside the article: diagrams, cards, colours and fonts. Its text is searchable; to change it, replace the page. Scripts never run.</span></span></label>
@@ -1090,6 +1155,16 @@ async function importDialog() {
     <div class="notice" id="imErr" hidden style="margin-top:12px"></div>
     <div class="foot"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" value="ok" id="imGo">Import</button></div></form>`;
   document.body.append(d);
+  const folders = async () => {
+    const sid = $('imSpace').value;
+    await loadTree(sid);
+    const list = TREE[sid] || [];
+    const path = x => { const out = []; let p = x, n = 0; while (p && n < 20) { out.unshift(p.title); p = list.find(y => y.id === p.parentId); n++; } return out.join(' › '); };
+    const here = CUR && CUR.spaceId === sid ? (CUR.folder ? CUR.id : CUR.crumbs?.filter(c => c.folder).pop()?.id) : '';
+    $('imFolder').innerHTML = `<option value="">Not in a folder</option>` + list.filter(x => x.folder).map(x => [x, path(x)]).sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([x, p]) => `<option value="${esc(x.id)}" ${x.id === here ? 'selected' : ''}>${esc(p)}</option>`).join('');
+  };
+  $('imSpace').onchange = folders; folders();
   $('imFile').onchange = () => { $('imHow').hidden = !/\.html?$/i.test($('imFile').files[0]?.name || ''); };
   d.querySelector('form').onsubmit = async e => {
     if (e.submitter?.value !== 'ok') return;
@@ -1099,11 +1174,12 @@ async function importDialog() {
     const go = $('imGo'); go.disabled = true; go.textContent = 'Importing…'; $('imErr').hidden = true;
     try {
       const sid = $('imSpace').value;
-      const res = await fetch(`api/import?space=${encodeURIComponent(sid)}${keep ? '&keep=true' : ''}`, { method: 'POST', body: f,
+      const parent = $('imFolder').value;
+      const res = await fetch(`api/import?space=${encodeURIComponent(sid)}${parent ? '&parent=' + encodeURIComponent(parent) : ''}${keep ? '&keep=true' : ''}`, { method: 'POST', body: f,
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name), 'X-Requested-With': 'nscale-admin' } });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.detail || res.statusText);
-      delete TREE[sid]; OPEN.add('s:' + sid); keepOpen(); loadSpaces();
+      delete TREE[sid]; OPEN.add('s:' + sid); if (parent) OPEN.add(parent); keepOpen(); loadSpaces();
       $('imOut').innerHTML = `<b>Imported ${j.articles.length} article${j.articles.length === 1 ? '' : 's'} as drafts:</b><ul style="margin:6px 0 0;padding-left:18px;max-height:200px;overflow:auto">${j.articles.map(x => `<li><a href="#/a/${esc(x.id)}/edit">${esc(x.title)}</a></li>`).join('')}</ul>${j.skipped ? `<div>${j.skipped} more were left out (500 at a time).</div>` : ''}`;
       if (j.articles.length === 1) { d.close(); location.hash = `#/a/${j.articles[0].id}/edit`; }
     } catch (x) { $('imErr').textContent = x.message; $('imErr').hidden = false; }
