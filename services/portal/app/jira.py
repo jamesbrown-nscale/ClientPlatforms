@@ -120,9 +120,40 @@ def _why(r: httpx.Response) -> str:
         return ""
 
 
+FIELDS = "summary,status,issuetype,priority,assignee,reporter,created,updated,duedate,labels,description"
+
+
+def adf_text(node, limit: int = 1200) -> str:
+    """The plain text of an Atlassian document (a ticket's description), paragraphs on their own lines."""
+    out: list[str] = []
+
+    def walk(n):
+        if isinstance(n, dict):
+            if n.get("type") == "text":
+                out.append(str(n.get("text") or ""))
+            elif n.get("type") in ("mention", "emoji"):
+                out.append(str((n.get("attrs") or {}).get("text") or ""))
+            elif n.get("type") == "hardBreak":
+                out.append("\n")
+            for c in n.get("content") or []:
+                walk(c)
+            if n.get("type") in ("paragraph", "heading", "listItem", "codeBlock", "blockquote", "tableRow"):
+                out.append("\n")
+        elif isinstance(n, list):
+            for c in n:
+                walk(c)
+    if isinstance(node, str):
+        out.append(node)
+    else:
+        walk(node)
+    text = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+", " ", "".join(out))).strip()
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "…"
+
+
 def issue(client: httpx.Client, url: str, email: str, token: str, key: str) -> dict:
-    """{key, summary, status, url} for a ticket the account can see."""
-    r = _send(client, "GET", f"{url}/rest/api/3/issue/{key}", "the ticket", params={"fields": "summary,status"},
+    """{key, summary, status, url} for a ticket the account can see, with its type, priority, status
+    category (new / indeterminate / done), assignee, reporter, dates, labels and the start of its description."""
+    r = _send(client, "GET", f"{url}/rest/api/3/issue/{key}", "the ticket", params={"fields": FIELDS},
               auth=(email, token), headers={"Accept": "application/json"})
     if r.status_code == 404:
         raise JiraError(f"There's no ticket {key} that the Jira account can see.")
@@ -131,8 +162,14 @@ def issue(client: httpx.Client, url: str, email: str, token: str, key: str) -> d
     if r.status_code >= 400:
         raise JiraError(f"Jira answered {r.status_code} reading {key}." + (f" {_why(r)}" if _why(r) else ""))
     f = (r.json() or {}).get("fields") or {}
-    return {"key": key, "summary": str(f.get("summary") or ""), "status": str((f.get("status") or {}).get("name") or ""),
-            "url": f"{url}/browse/{key}"}
+    name = lambda v: str((v or {}).get("name") or "") if isinstance(v, dict) else ""   # noqa: E731
+    person = lambda v: str((v or {}).get("displayName") or "") if isinstance(v, dict) else ""   # noqa: E731
+    return {"key": key, "summary": str(f.get("summary") or ""), "status": name(f.get("status")),
+            "url": f"{url}/browse/{key}", "statusCategory": str(((f.get("status") or {}).get("statusCategory") or {}).get("key") or ""),
+            "type": name(f.get("issuetype")), "priority": name(f.get("priority")), "assignee": person(f.get("assignee")),
+            "reporter": person(f.get("reporter")), "created": str(f.get("created") or ""), "updated": str(f.get("updated") or ""),
+            "due": str(f.get("duedate") or ""), "labels": [str(x) for x in (f.get("labels") or [])][:10],
+            "description": adf_text(f.get("description"))}
 
 
 def comment(client: httpx.Client, url: str, email: str, token: str, key: str, doc: dict) -> str:

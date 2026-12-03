@@ -496,7 +496,14 @@ def test_jira_for_other_services(c, monkeypatch):
         if req.url.path == "/rest/api/3/myself":
             return httpx.Response(200, json={"displayName": "IT Bot"})
         if req.url.path == "/rest/api/3/issue/ITSD-4821":
-            return httpx.Response(200, json={"fields": {"summary": "Leaver: Amy Chen", "status": {"name": "In progress"}}})
+            return httpx.Response(200, json={"fields": {
+                "summary": "Leaver: Amy Chen", "status": {"name": "In progress", "statusCategory": {"key": "indeterminate"}},
+                "issuetype": {"name": "Service request"}, "priority": {"name": "High"}, "assignee": {"displayName": "James Brown"},
+                "reporter": {"displayName": "HR Bot"}, "created": "2026-12-01T09:00:00.000+0000", "updated": "2026-12-02T10:00:00.000+0000",
+                "duedate": "2026-12-05", "labels": ["leaver"],
+                "description": {"type": "doc", "version": 1, "content": [
+                    {"type": "paragraph", "content": [{"type": "text", "text": "Last day "}, {"type": "text", "text": "Friday.", "marks": [{"type": "strong"}]}]},
+                    {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "MacBook Pro"}]}]}]}]}}})
         if req.url.path == "/rest/api/3/issue/ITSD-4821/comment":
             return httpx.Response(201, json={"id": "10001"})
         if req.url.path == "/rest/api/3/issue/ITSD-4821/attachments":
@@ -515,7 +522,10 @@ def test_jira_for_other_services(c, monkeypatch):
     wrong = {"X-CP-Internal": access.issue("inventory@internal", "Inventory", "retire")}
     assert c.get("/internal/jira/issue/ITSD-4821", headers=wrong).status_code == 403
     r = c.get("/internal/jira/issue/itsd-4821", headers=svc)
-    assert r.json() == {"key": "ITSD-4821", "summary": "Leaver: Amy Chen", "status": "In progress", "url": "https://nscale.atlassian.net/browse/ITSD-4821"}
+    assert r.json() == {"key": "ITSD-4821", "summary": "Leaver: Amy Chen", "status": "In progress", "url": "https://nscale.atlassian.net/browse/ITSD-4821",
+                        "statusCategory": "indeterminate", "type": "Service request", "priority": "High", "assignee": "James Brown",
+                        "reporter": "HR Bot", "created": "2026-12-01T09:00:00.000+0000", "updated": "2026-12-02T10:00:00.000+0000",
+                        "due": "2026-12-05", "labels": ["leaver"], "description": "Last day Friday.\nMacBook Pro"}
     assert "no ticket ITSD-9" in c.get("/internal/jira/issue/ITSD-9", headers=svc).json()["detail"]
     assert c.get("/internal/jira/issue/not-a-key", headers=svc).status_code == 422
     doc = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Retired"}]}]}

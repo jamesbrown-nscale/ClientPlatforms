@@ -186,7 +186,7 @@ Devices are read again every hour (`SYNC_MINUTES`), and anyone who can edit Devi
 
 ## Device retirement
 
-Under **Device Management**. Pick a leaver (from Users - FTE or Users - CT), tick which of their devices go (every device Jamf or Intune says is theirs), optionally give the **Jira ticket**, and type their name to confirm. The run carries on, on the server, and its page shows each device against each platform as it goes:
+Under **Device Management**. Pick a leaver (from Users - FTE or Users - CT), tick which of their devices go (every device Jamf or Intune says is theirs), optionally give the **Jira ticket** (**Check ticket**, or Enter, looks it up and shows a summary underneath: summary, status, type, priority, assignee, reporter, dates, labels and the start of its description, with a link to open it in Jira, and a note if it's already done), and type their name to confirm. The run carries on, on the server, and its page shows each device against each platform as it goes:
 
 | Step | What happens |
 |---|---|

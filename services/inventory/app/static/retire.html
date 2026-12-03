@@ -30,6 +30,14 @@
   .jira .field { width: 200px; } .jira input { font-family: ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; }
   .jirainfo { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; font-size: 13px; flex: 1; min-width: 240px; }
   .jirainfo.ok { background: var(--ok-fill); color: var(--ok-text); } .jirainfo.err { background: var(--err-fill); color: var(--err); }
+  .tkt { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--surface); border-radius: 10px; background: var(--page); max-width: 900px; }
+  .tkt .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .tkt .top a.k { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600; }
+  .tkt .top b { font-size: 15px; flex: 1; min-width: 200px; }
+  .tkt .facts { margin-top: 10px; }
+  .tkt .desc { margin-top: 12px; font-size: 13px; white-space: pre-wrap; color: var(--text); max-height: 9.5em; overflow: auto; border-top: 1px solid var(--surface); padding-top: 10px; }
+  .tkt .lbl { display: inline-block; font-size: 12px; background: var(--grey-fill); color: var(--text2); border-radius: 6px; padding: 1px 8px; margin: 0 4px 0 0; }
+  .st-new { background: var(--grey-fill); color: var(--text2); } .st-indeterminate { background: var(--surface); color: var(--primary); } .st-done { background: var(--ok-fill); color: var(--ok-text); }
   .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
   ol.what { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
   ol.what li { padding: 7px 12px; border: 1px solid var(--surface); border-radius: 8px; font-size: 13px; }
@@ -189,24 +197,44 @@
       ${PICK.busy.length ? `<div class="notice" style="margin:12px 0 0">There's already a run going for them (${esc(PICK.busy.join(', '))}). <a href="#history">See History</a>.</div>` : ''}
       <div class="jira"><div class="field"><label for="jk">Jira ticket <span class="muted" style="font-weight:400">optional</span></label>
         <input id="jk" placeholder="ITSD-4821" value="${esc(PICK.jiraKey || '')}" autocomplete="off" spellcheck="false"></div>
-        <div class="jirainfo" id="jinfo">${PICK.jira ? jiraLine(PICK.jira) : '<span class="muted">Every step is posted to the ticket as the run goes, with the full log at the end.</span>'}</div></div>`;
-    let t;
-    $('jk').addEventListener('input', () => { clearTimeout(t); PICK.jiraKey = $('jk').value.trim().toUpperCase(); PICK.jira = null; t = setTimeout(checkJira, 400); });
+        <button class="btn" type="button" id="jcheck" ${PICK.jiraKey ? '' : 'disabled'}>Check ticket</button>
+        <div class="jirainfo" id="jinfo">${PICK.jira?.error ? esc(PICK.jira.error) : PICK.jira ? `<span>Found <b>${esc(PICK.jira.key)}</b>. Every step is posted to it as the run goes.</span>` : '<span class="muted">Every step is posted to the ticket as the run goes, with the full log at the end.</span>'}</div></div>
+      <div id="jsum">${PICK.jira && !PICK.jira.error ? ticketCard(PICK.jira) : ''}</div>`;
+    if (PICK.jira) $('jinfo').className = 'jirainfo ' + (PICK.jira.error ? 'err' : 'ok');
+    $('jk').addEventListener('input', () => {
+      PICK.jiraKey = $('jk').value.trim().toUpperCase(); PICK.jira = null;
+      $('jcheck').disabled = !PICK.jiraKey; $('jsum').innerHTML = '';
+      $('jinfo').className = 'jirainfo'; $('jinfo').innerHTML = '<span class="muted">Every step is posted to the ticket as the run goes, with the full log at the end.</span>';
+    });
+    $('jk').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkJira(); } });
+    $('jcheck').onclick = checkJira;
     drawRest();
   }
 
-  function jiraLine(j) {
-    if (j.error) return esc(j.error);
-    return `<b>${esc(j.summary)}</b><span>· ${esc(j.status)}</span>`;
+  const jday = v => { if (!v) return ''; const d = new Date(v.length === 10 ? v + 'T00:00:00' : v); return isNaN(d) ? v : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  function ticketCard(j) {
+    const fact = (k, v) => v ? `<div><span>${k}</span><b>${esc(v)}</b></div>` : '';
+    return `<div class="tkt" aria-label="Jira ticket ${esc(j.key)}">
+      <div class="top">${j.url ? `<a class="k" href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.key)} ↗</a>` : `<span class="k mono">${esc(j.key)}</span>`}
+        <b>${esc(j.summary || '(no summary)')}</b>${j.status ? `<span class="badge st-${esc(j.statusCategory || 'new')}">${esc(j.status)}</span>` : ''}</div>
+      <div class="facts">${fact('Type', j.type)}${fact('Priority', j.priority)}${fact('Assignee', j.assignee || (j.type ? 'Unassigned' : ''))}${fact('Reporter', j.reporter)}
+        ${fact('Created', jday(j.created))}${fact('Updated', jday(j.updated))}${fact('Due', jday(j.due))}</div>
+      ${j.labels?.length ? `<div style="margin-top:10px">${j.labels.map(l => `<span class="lbl">${esc(l)}</span>`).join('')}</div>` : ''}
+      ${j.description ? `<div class="desc">${esc(j.description)}</div>` : ''}
+      ${j.statusCategory === 'done' ? `<div class="notice" style="margin:10px 0 0;background:var(--warn-fill);color:var(--warn)">This ticket is already ${esc(j.status || 'done')}. The run still posts to it.</div>` : ''}</div>`;
   }
 
   async function checkJira() {
     const el = $('jinfo'), key = PICK.jiraKey;
-    if (!key) { el.className = 'jirainfo'; el.innerHTML = '<span class="muted">Every step is posted to the ticket as the run goes, with the full log at the end.</span>'; return; }
-    el.className = 'jirainfo'; el.textContent = 'Looking it up…';
-    try { PICK.jira = await api(`api/jira/${encodeURIComponent(key)}`); el.className = 'jirainfo ok'; }
-    catch (e) { PICK.jira = { error: e.message }; el.className = 'jirainfo err'; }
-    if (PICK.jiraKey === key) el.innerHTML = jiraLine(PICK.jira);
+    if (!key) return;
+    if (!/^[A-Z][A-Z0-9_]{0,19}-[1-9][0-9]{0,9}$/.test(key)) { PICK.jira = { error: 'A Jira ticket key looks like ITSD-4821.' }; el.className = 'jirainfo err'; el.textContent = PICK.jira.error; $('jsum').innerHTML = ''; return; }
+    el.className = 'jirainfo'; el.textContent = 'Looking it up…'; $('jcheck').disabled = true;
+    try { PICK.jira = await api(`api/jira/${encodeURIComponent(key)}`); }
+    catch (e) { PICK.jira = { error: e.message }; }
+    if (PICK.jiraKey !== key || !$('jinfo')) return;
+    $('jcheck').disabled = false;
+    if (PICK.jira.error) { el.className = 'jirainfo err'; el.textContent = PICK.jira.error; $('jsum').innerHTML = ''; }
+    else { el.className = 'jirainfo ok'; el.innerHTML = `<span>Found <b>${esc(PICK.jira.key)}</b>. Every step is posted to it as the run goes.</span>`; $('jsum').innerHTML = ticketCard(PICK.jira); }
   }
 
   function drawRest() {
