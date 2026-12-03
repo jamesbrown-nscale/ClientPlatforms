@@ -422,6 +422,15 @@ def settings_page(request: Request):
     return FileResponse(STATIC / "settings.html", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/guide")
+@app.get("/guide/")
+def guide_page(request: Request):
+    """Using this App: the guide to the whole site, for everyone signed in (Knowledge in the sidebar)."""
+    if not current(request):
+        return not_signed_in(request, "/guide")
+    return FileResponse(STATIC / "guide.html", headers={"Cache-Control": "no-cache"})
+
+
 # ---------- API: you ----------
 
 @app.get("/api/me")

@@ -583,3 +583,17 @@ def test_dashboard_numbers(c, monkeypatch):
     assert "devices" not in d and d["jira"]["open"]["count"] == 41
     c.cookies.clear()
     assert c.get("/api/dashboard").status_code == 401
+
+
+def test_guide_for_everyone_signed_in(c):
+    """Using this App: under Knowledge in the sidebar, for everyone signed in, whatever their roles."""
+    c.cookies.clear()
+    assert c.get("/guide", follow_redirects=False).headers["location"] == "/login?next=/guide"
+    sign_in(c)
+    assert add(c, "no.tools@nscale.com", tools=()).status_code == 200
+    sign_in(c, "no.tools@nscale.com", "a-good-password")
+    for path in ("/guide", "/guide/"):
+        r = c.get(path)
+        assert r.status_code == 200 and "<title>Using this App" in r.text
+    nav = c.get("/static/nav.js").text
+    assert "'/guide'" in nav and "'Using this App'" in nav and "'Knowledge'" in nav

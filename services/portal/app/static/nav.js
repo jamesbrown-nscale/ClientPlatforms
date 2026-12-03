@@ -28,6 +28,7 @@
     retire: '<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/><path d="m9.5 7.5 5 5M14.5 7.5l-5 5"/>',
     restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    guide: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.9"/><path d="M12 17.2h.01"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
@@ -121,6 +122,10 @@
       const external = /^https?:\/\//i.test(t.url) && new URL(t.url).origin !== location.origin;
       g.items.push(item(t.url, t.icon, t.name, external, t.id));
     }
+    // Using this App, the guide to the whole site, is for everyone: under Knowledge, after the knowledge base.
+    let kg = groups.find(x => x.name === 'Knowledge');
+    if (!kg) groups.push(kg = { name: 'Knowledge', items: [] });
+    kg.items.push(item('/guide', 'guide', 'Using this App', false, 'guide'));
     // Each heading folds; closed unless it holds the page you're on or you opened it before.
     const opened = (() => { try { return JSON.parse(localStorage.getItem('cp-nav-open') || '{}'); } catch { return {}; } })();
     const tools = groups.map((g, i) => {

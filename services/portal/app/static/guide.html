@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using this App · Nscale Client Platforms</title>
+<link rel="icon" href="/static/nscale-icon.svg">
+<script src="/static/dialog.js"></script>
+<script src="/static/nav.js" defer></script>
+<style>
+  :root {
+    --bg: #FDFFF8; --text: #040E27; --text2: #3B404E; --primary: #0F41F3;
+    --border: #C1CFF7; --surface: #E1EAF9; --page: #F3F5FB; --tint: #F7F9FE;
+    --warn-fill: #FFF1D6; --warn-text: #8A5300;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  header { background: var(--bg); border-bottom: 1px solid var(--surface); }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 16px; height: 64px; }
+  .bar img { height: 16px; display: block; }
+  .bar .app { color: var(--text2); border-left: 1px solid var(--border); padding-left: 16px; font-weight: 600; }
+  .who { margin-left: auto; color: var(--text2); font-size: 12.5px; }
+  .who a { color: inherit; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: start; }
+  nav.toc { position: sticky; top: 20px; background: var(--bg); border: 1px solid var(--surface); border-radius: 14px; padding: 14px; max-height: calc(100vh - 40px); overflow: auto; }
+  nav.toc input { width: 100%; height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; margin-bottom: 10px; background: #fff; }
+  nav.toc input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15,65,243,.12); }
+  nav.toc .grp { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin: 12px 6px 4px; }
+  nav.toc a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--text2); text-decoration: none; font-size: 13px; }
+  nav.toc a:hover { background: var(--page); color: var(--text); }
+  nav.toc a.on { background: var(--surface); color: var(--primary); font-weight: 600; }
+  main { min-width: 0; }
+  .hero { background: var(--bg); border: 1px solid var(--surface); border-radius: 14px; padding: 26px 28px; margin-bottom: 20px; }
+  .hero h1 { font-size: 26px; margin: 0 0 6px; font-weight: 600; }
+  .hero p { margin: 0; color: var(--text2); max-width: 760px; }
+  section.card { background: var(--bg); border: 1px solid var(--surface); border-radius: 14px; padding: 24px 28px; margin-bottom: 20px; scroll-margin-top: 16px; }
+  section.card h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  section.card h3 { font-size: 15px; font-weight: 600; margin: 20px 0 6px; }
+  .where { font-size: 12px; font-weight: 600; color: var(--primary); background: var(--surface); border-radius: 10px; padding: 1px 9px; }
+  .lede { color: var(--text2); margin: 0 0 12px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  code { font: 12.5px/1.4 ui-monospace, "Cascadia Code", Menlo, monospace; background: var(--page); border-radius: 4px; padding: 1px 5px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--text2); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--surface); }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--surface); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .tablewrap { overflow-x: auto; }
+  .tip { background: var(--tint); border-left: 3px solid var(--primary); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .warn { background: var(--warn-fill); color: var(--warn-text); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 14px 0; }
+  .flow div { border: 1px solid var(--surface); border-radius: 10px; padding: 12px 14px; background: var(--tint); }
+  .flow b { display: block; margin-bottom: 2px; }
+  .flow span { color: var(--text2); font-size: 13px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 34px; margin: 8px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 11px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .needs { font-size: 12px; color: var(--text2); font-weight: 400; }
+  .none { display: none; background: var(--bg); border: 1px solid var(--surface); border-radius: 14px; padding: 24px; color: var(--text2); }
+  [hidden] { display: none !important; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } nav.toc { position: static; max-height: none; } }
+  @media (max-width: 600px) { .bar { padding: 0 16px; } .bar .app { display: none; } .wrap { padding: 20px 16px 48px; } section.card, .hero { padding: 18px; } }
+  @media print { nav.toc, header { display: none; } .wrap { display: block; } section.card { break-inside: avoid-page; } }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <img src="/static/nscale-wordmark.svg" alt="Nscale"><span class="app">Using this App</span>
+  <div class="who"><span id="who"></span> · <a href="/logout">Sign out</a></div>
+</div></header>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <input type="search" id="q" placeholder="Search this guide" aria-label="Search this guide">
+  <div id="tocList"></div>
+</nav>
+
+<main id="guide">
+<div class="hero">
+  <h1>Using this App</h1>
+  <p>Everything on the Client Platforms site: what each tool is for, how the tools feed each other, and how to do the everyday jobs. You'll only see the tools your roles allow, so some sections may describe tools that aren't in your sidebar.</p>
+</div>
+
+<!-- ============ Start here ============ -->
+<section class="card" id="start" data-group="Start here" data-title="Getting in and finding your way">
+  <h2>Getting in and finding your way</h2>
+  <ol class="steps">
+    <li>Open <b>clientplatforms.nscale.com</b> and choose <b>Sign in with Google</b> with your nscale.com account.</li>
+    <li>If you see <i>you don't have access</i>, you aren't on the People list yet. A company account alone doesn't get you in: ask someone who can <i>Manage people and roles</i> to add you.</li>
+    <li>Once in, you land on the <b>Dashboard</b>. The <b>sidebar</b> on the left lists everything you can use, under headings that fold open and shut (it remembers which you opened).</li>
+  </ol>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Sidebar</th><th>What's there</th></tr></thead>
+    <tbody>
+      <tr><td><b>Dashboard</b></td><td>Device numbers, licences and the Jira queue.</td></tr>
+      <tr><td><b>Notifications</b></td><td>Your own inbox, with a red count of what you haven't read. Everyone has it.</td></tr>
+      <tr><td><b>Device Management</b></td><td>Devices, IT Notifications, Admin elevation log, Change management, Restart reminder, Device retirement, App Packaging.</td></tr>
+      <tr><td><b>Project Management</b></td><td>Projects, Team Planning.</td></tr>
+      <tr><td><b>People</b></td><td>All Users, Users - FTE, Users - CT, Org chart, Departments, Client Platform Team.</td></tr>
+      <tr><td><b>Knowledge</b></td><td>Knowledge base, and this guide.</td></tr>
+      <tr><td>At the bottom</td><td>Your email, <b>Settings</b> (or <b>Your account</b>), <b>Sign out</b>. The version (v0.98 and so on) is beside the name at the top.</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>A yellow <b>View only</b> bar on a tool means you can see everything in it but change nothing. Ask for <i>Edit</i> if you need it.</li>
+    <li>You sign in once for every tool. If a page says you can't do something, it's your role, not a fault.</li>
+    <li>The ⟳ button by your name at the top of a tool fetches its data again without reloading the page.</li>
+    <li>Below 900px wide (a phone, a narrow window) the sidebar becomes a strip of links above the page.</li>
+  </ul>
+</section>
+
+<section class="card" id="ties" data-group="Start here" data-title="How it all ties together">
+  <h2>How it all ties together</h2>
+  <p class="lede">One front door, several tools behind it. They share people, devices and notifications, so what you do in one shows up in others.</p>
+  <div class="flow">
+    <div><b>1 · Settings decides who sees what</b><span><b>People</b> is who can sign in; <b>Permissions</b> holds roles giving None, View, Edit or Admin on each tool. Everything else follows from these.</span></div>
+    <div><b>2 · Jamf and Intune feed Devices</b><span>Connected under Settings → Connections, they're read every hour. Devices is read only: change a device in Jamf or Intune.</span></div>
+    <div><b>3 · Users joins people to devices</b><span>Users - FTE and Users - CT are imported from CSV. <b>Match devices</b> gives each person a primary device from what Jamf or Intune says is theirs.</span></div>
+    <div><b>4 · Org chart, Departments and Team read Users</b><span>Built from each person's line manager, department and division on Users - FTE. Fix them on Users and they follow straight away.</span></div>
+    <div><b>5 · Projects and Team Planning link up</b><span>A plan can belong to a project: its members see the plan. Projects keep the record; Team Planning says who does which job when.</span></div>
+    <div><b>6 · Change management governs changes</b><span>Raise a change before altering devices or services. Its flow gets the right review, schedule and check.</span></div>
+    <div><b>7 · Device apps report in</b><span>The Windows and Mac apps send to IT Notifications, Admin elevation log and Restart reminder with device keys from Settings → Applications.</span></div>
+    <div><b>8 · Retirement closes the loop</b><span>Device retirement wipes a leaver's devices through the same Jamf and Intune connections, cleans up the other platforms, updates the Jira ticket and clears their primary device on Users.</span></div>
+    <div><b>9 · The knowledge base links to everything</b><span>Articles can be linked to a person, device, platform, department, plan or project, and then show up there.</span></div>
+    <div><b>10 · Notifications bring it to you</b><span>Team Planning, Projects, Change management and the Team tool send to your inbox. You're never told about your own doing.</span></div>
+  </div>
+  <div class="tip"><b>Two lists of people, kept apart.</b> Settings → People is who can <i>sign in</i>. Users - FTE and Users - CT are the people we <i>look after</i>. One person can be on both.</div>
+</section>
+
+<!-- ============ Everyone ============ -->
+<section class="card" id="dashboard" data-group="Everyone" data-title="Dashboard">
+  <h2>Dashboard <span class="where">Top of the sidebar</span></h2>
+  <ul>
+    <li><b>Jamf Pro</b> and <b>Microsoft Intune</b> cards (for people who can use Devices): how many computers and phones, when they last synced, and licences used against bought. Jamf's licence numbers are typed on its card, from Jamf Pro → Settings → System → Activation Code; Intune's are read with each sync.</li>
+    <li><b>Client Platforms queue</b> (everyone): open tickets, new this week and closed this week (from Monday, UK time) in the Jira project. Each number opens that search in Jira.</li>
+    <li>Device numbers refresh every minute and Jira's every five.</li>
+  </ul>
+</section>
+
+<section class="card" id="inbox" data-group="Everyone" data-title="Notifications">
+  <h2>Notifications <span class="where">Under Dashboard</span></h2>
+  <p class="lede">Your own inbox, whatever tools you have. You're told when:</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>From</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td>Team Planning</td><td>A plan or job is given to you; a comment, update or change on a job you're on or created; a question waits on you or yours is answered; a job you created is done; an @mention.</td></tr>
+      <tr><td>Client Platform Team</td><td>Your 1-2-1 is recorded; a 1-2-1 action is given to you; feedback about you is added. Manager notes never notify anyone.</td></tr>
+      <tr><td>Projects</td><td>You're added to a project, or your role changes.</td></tr>
+      <tr><td>Change management</td><td>Your turn to review, schedule, implement or verify; your change approved, declined or sent back; comments, tags and updates; completed or failed.</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>Opening one marks it read and takes you straight to the thing it's about.</li>
+    <li>Mark one unread to come back to it, dismiss what you've dealt with, or <b>Mark all as read</b>.</li>
+    <li><b>Your 1-2-1 actions</b> stay pinned at the top until you tick them off.</li>
+    <li>Read notifications older than 120 days are cleared away.</li>
+  </ul>
+</section>
+
+<!-- ============ Device Management ============ -->
+<section class="card" id="devices" data-group="Device Management" data-title="Devices">
+  <h2>Devices <span class="where">Device Management</span></h2>
+  <p class="lede">Every Mac, PC, iPhone and iPad in Jamf Pro and Microsoft Intune, read only.</p>
+  <ul>
+    <li>Each device shows make, model, OS and version, platform, serial, who it's assigned to, last check-in, and whose primary device it is on Users.</li>
+    <li>Search, filter by platform or OS, sort any column, click a device for its details, and <b>Download CSV</b>.</li>
+    <li>Read again every hour. Editors can press <b>Sync now</b>. If a sync fails, the last good list stays and a bar says what went wrong.</li>
+    <li>Check-ins over 30 days old are amber; the <b>Not checked in for 30 days</b> tile shows just those. The <b>Not on Users</b> tile shows devices whose email matches nobody on Users.</li>
+  </ul>
+  <h3>Connect Jamf and Intune <span class="needs">needs Admin on Devices</span></h3>
+  <ol class="steps">
+    <li>Go to <b>Settings → Connections</b>.</li>
+    <li>Jamf Pro: the address, and an API client ID and secret whose role has <i>Read Computers</i> (and <i>Read Mobile Devices</i>). The steps are on the page.</li>
+    <li>Intune: the tenant ID, app ID and secret of an Entra app with <i>DeviceManagementManagedDevices.Read.All</i> (and <i>Organization.Read.All</i> for licences).</li>
+    <li>Each is checked straight away by reading every device. Secrets are never shown again; <b>Disconnect</b> removes them and that platform's devices.</li>
+  </ol>
+  <div class="tip">Device retirement wipes and deletes through these same connections, so they need more than read access for it. See <a href="#retire">Device retirement</a>.</div>
+</section>
+
+<section class="card" id="notifications" data-group="Device Management" data-title="IT Notifications">
+  <h2>IT Notifications <span class="where">Device Management</span></h2>
+  <p class="lede">Branded notifications that pop up on Windows and Mac devices running the ITNotifications app.</p>
+  <h3>Send one <span class="needs">needs Edit</span></h3>
+  <ol class="steps">
+    <li>Raise a change first if your team needs one.</li>
+    <li>Choose <b>Send a notification</b>. Fill in the subject and message, the priority (Low, Normal, High or Critical), and optionally a button with its text and link, and when it expires.</li>
+    <li>Pick who it goes to: platforms, or particular computer names, user names or emails.</li>
+    <li>Press <b>Send notification</b>. Devices pick it up when they next check in.</li>
+  </ol>
+  <ul>
+    <li><b>Messages</b> lists everything sent. Click one to see who has received, opened and acknowledged it (a Critical one asks people to confirm they've read it).</li>
+    <li><b>Withdraw</b> takes a message back. Nothing is deleted: the message and its receipts stay under Messages.</li>
+  </ul>
+</section>
+
+<section class="card" id="elevation" data-group="Device Management" data-title="Admin elevation log">
+  <h2>Admin elevation log <span class="where">Device Management</span></h2>
+  <p class="lede">Every Windows admin elevation request: who, which device, why, and how it ended.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>On the page</th><th>Means</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td><b>Admin right now</b></td><td>Granted and not yet expired.</td><td>Who holds admin rights at this moment.</td></tr>
+      <tr><td><b>Never reported ending</b></td><td>More than 20 minutes past expiry, with no end record.</td><td>The device may have lost touch with the server.</td></tr>
+      <tr><td><b>Changed after reporting</b></td><td>A later send changed the person, device, reason or times, or used a different key.</td><td>Treat as a security concern: someone may be rewriting records with a key taken from a device. Replace the key.</td></tr>
+      <tr><td><b>Tried to reopen</b></td><td>A send tried to set an ended or denied elevation back to granted. Kept and ignored.</td><td>As above.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card" id="changes" data-group="Device Management" data-title="Change management">
+  <h2>Change management <span class="where">Device Management</span></h2>
+  <p class="lede">Raise, review and approve changes to devices and services, through the right flow for each change type.</p>
+  <h3>Raise and run a change <span class="needs">needs Edit</span></h3>
+  <ol class="steps">
+    <li>Raise a change: title, type, category, risk, planned window, what and why, impact, scope, and the implementation, test and rollback plans. Save it as a draft (only you see it) until it's ready, then <b>Submit</b>.</li>
+    <li>It follows its type's flow. The strip on the change shows where it is; whoever's turn it is gets a notification.</li>
+    <li>Reviewers approve, decline or <b>Return to requestor</b>. If it comes back, edit and resubmit: reviewers see a summary of what changed, a <i>Changed</i> badge on each section and new plan steps marked <i>New</i>.</li>
+    <li>Once approved: confirm the window, start it, tick off each implementation step, and mark it complete, or failed and rolled back. Someone then verifies it.</li>
+  </ol>
+  <ul>
+    <li><b>Recall</b> brings a submitted change back to you any time before implementation starts, to edit (even its type) and resubmit, or to delete.</li>
+    <li>The <b>+</b> on any section comments on just that part. Type <b>@</b> to tag people; the requestor can post updates.</li>
+    <li>Nobody approves their own change. Drafts are private; submitted changes are seen by everyone with the tool.</li>
+  </ul>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Flow step</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td><b>Review</b></td><td>Change reviewers (or named people) approve, decline or ask for changes: any one, a number, or all.</td></tr>
+      <tr><td><b>Notify</b></td><td>Tells reviewers, the requestor or named people, and moves on.</td></tr>
+      <tr><td><b>Schedule</b></td><td>The requestor confirms the window.</td></tr>
+      <tr><td><b>Implement</b></td><td>The requestor or named implementers start it and mark the outcome.</td></tr>
+      <tr><td><b>Verify</b></td><td>Someone confirms it worked.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Three flows come ready: <b>Standard</b> (pre-approved), <b>Normal</b> (two reviewers, schedule, implement, post-implementation review) and <b>Emergency</b> (one approval, implement, retrospective). Admins change flows, roles, categories and risk levels under <b>Settings → Change management</b>; a change keeps the flow it was submitted with.</p>
+</section>
+
+<section class="card" id="restart" data-group="Device Management" data-title="Restart reminder">
+  <h2>Restart reminder <span class="where">Device Management</span></h2>
+  <p class="lede">Which Windows devices have gone too long without a restart, who put it off, and when they restarted.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>On the page</th><th>Means</th></tr></thead>
+    <tbody>
+      <tr><td><b>Within the limit</b></td><td>Up less than 3 days.</td></tr>
+      <tr><td><b>Restart due</b></td><td>The countdown is running; shows when, and whether the person picked the time.</td></tr>
+      <tr><td><b>Put off</b></td><td>The person picked a later time.</td></tr>
+      <tr><td><b>Overdue</b></td><td>Its restart time passed over an hour ago, or it's past the limit with no countdown (the app may not be working).</td></tr>
+      <tr><td><b>Restart didn't happen</b></td><td>A restart was issued over 30 minutes ago but it's still on the same boot.</td></tr>
+      <tr><td><b>Not reporting</b></td><td>Nothing for 48 hours: off, or the app isn't running.</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>To chase:</b> work through Overdue, Restart didn't happen and Not reporting. Use Users to find the person behind a device, and their line manager to escalate.</p>
+</section>
+
+<section class="card" id="retire" data-group="Device Management" data-title="Device retirement">
+  <h2>Device retirement <span class="where">Device Management</span></h2>
+  <p class="lede">Wipe a leaver's devices and take them off Okta, Intune or Jamf, CrowdStrike, Patch Manager Plus and Orion, once their Okta account is off.</p>
+  <h3>Retire a leaver <span class="needs">needs Edit</span></h3>
+  <ol class="steps">
+    <li>Pick the leaver (from Users - FTE or Users - CT) and tick which of their devices go.</li>
+    <li>Optionally give the <b>Jira ticket</b> and press <b>Check ticket</b>: a summary of it shows underneath.</li>
+    <li>Type their name to confirm. Tick <b>Dry run</b> first if you want every lookup without changing anything.</li>
+    <li>The run carries on on the server. Its page shows each device against each platform as it goes.</li>
+  </ol>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Step</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td><b>Okta account</b></td><td>Must be suspended or deprovisioned, or nothing starts. <b>Check Okta again</b> carries on once it is. Checked again before every change.</td></tr>
+      <tr><td><b>Okta device</b></td><td>Deactivated, then deleted.</td></tr>
+      <tr><td><b>Wipe</b></td><td>Through Intune or Jamf. Waits for the device to confirm, or <b>Delete without wiping</b>. Flagged after 24 hours. An Intel Mac's Find My PIN shows on the page.</td></tr>
+      <tr><td><b>Delete in Intune or Jamf</b></td><td>Only once wiped (or skipped).</td></tr>
+      <tr><td><b>CrowdStrike / Patch Manager Plus</b></td><td>Host hidden / computer removed. Computers only.</td></tr>
+      <tr><td><b>Orion</b></td><td>No API: remove it in Orion yourself, then <b>Mark done</b>.</td></tr>
+      <tr><td><b>Okta group</b></td><td>Last: out of the Intune licence group.</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>A failed step holds that device until someone presses <b>Retry</b> or <b>Skip</b> (with a reason).</li>
+    <li>With a ticket, the run posts to Jira as it goes and attaches the full log at the end.</li>
+    <li>When done, their primary device is cleared on Users. <b>History</b> lists every run; <b>Download log</b> gives every step.</li>
+    <li>Admins set up Okta, CrowdStrike and Patch Manager Plus under its own Settings → Connections.</li>
+  </ul>
+</section>
+
+<section class="card" id="packaging" data-group="Device Management" data-title="App Packaging">
+  <h2>App Packaging <span class="where">Device Management</span></h2>
+  <p class="lede">Turn an installer into an Intune Win32 app (.intunewin), with its install and uninstall commands worked out for you.</p>
+  <ol class="steps">
+    <li>Drop or choose an installer (.msi or .exe), a script (.ps1, .cmd or .bat), or a whole folder with everything it needs.</li>
+    <li>Check the file Intune should run (the likeliest is picked) and give it a name if you like.</li>
+    <li>Press <b>Package for Intune</b>.</li>
+    <li>The package opens in a side panel: <b>Download</b>, install and uninstall commands with copy buttons, install behaviour, detection rule, product codes, and <b>Check before you upload</b> notes.</li>
+    <li>Upload it in the Intune admin center (Apps → Windows → Add → Windows app (Win32)).</li>
+  </ol>
+  <div class="warn">Packages are kept for 7 days to save disk space (the oldest go first past 5 GB). Their details and commands stay. One upload can be up to 2 GB.</div>
+</section>
+
+<!-- ============ Project Management ============ -->
+<section class="card" id="projects" data-group="Project Management" data-title="Projects">
+  <h2>Projects <span class="where">Project Management</span></h2>
+  <p class="lede">Small project workspaces: the record of a piece of work.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Group</th><th>Sections</th></tr></thead>
+    <tbody>
+      <tr><td><b>Overview</b></td><td>Project Dashboard (RAG, phase, next milestone) · Status Reports · Timeline</td></tr>
+      <tr><td><b>RAID</b></td><td>Risk Register · Assumptions · Issues Log · Dependencies</td></tr>
+      <tr><td><b>Delivery</b></td><td>Action Log · Decision Log · Change Log · Reminders · Meeting Notes</td></tr>
+      <tr><td><b>People</b></td><td>Stakeholders · Communications Plan</td></tr>
+      <tr><td><b>Finance</b></td><td>Budget &amp; Costs</td></tr>
+      <tr><td><b>Knowledge</b></td><td>Document Library</td></tr>
+      <tr><td><b>Closure</b></td><td>Lessons Learned · Closure &amp; Handover checklist</td></tr>
+      <tr><td><b>Access</b></td><td>Members</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Run a project <span class="needs">needs Edit</span></h3>
+  <ol class="steps">
+    <li>Create a project (you become its owner), or <b>Import project</b> from an Excel workbook.</li>
+    <li>Add people under <b>Members</b> as owners, editors or viewers. Only members see the project.</li>
+    <li>Add the standard phase plan on <b>Timeline</b>. Keep the Risk Register, Issues Log and Action Log up to date. Actions in Meeting Notes go onto the Action Log by themselves.</li>
+    <li>Keep files in the <b>Document Library</b>. Word, Excel, CSV and text files edit in the page; every save is a version you can restore.</li>
+    <li>Write a <b>Status Report</b> when needed: it starts filled in from the project.</li>
+    <li>Close with Lessons Learned and the Closure &amp; Handover checklist.</li>
+  </ol>
+  <ul>
+    <li><b>Export to Excel</b> downloads the whole project; <b>Import</b> adds rows from a workbook after showing what it will add.</li>
+    <li>If two people edit the same document, the second save is refused rather than lost.</li>
+    <li>For day-to-day jobs, make a Team Planning plan linked to the project.</li>
+  </ul>
+</section>
+
+<section class="card" id="tasks" data-group="Project Management" data-title="Team Planning">
+  <h2>Team Planning <span class="where">Project Management</span></h2>
+  <p class="lede">Plans of scheduled jobs: who is doing what, when.</p>
+  <h3>Plan the work <span class="needs">needs Edit</span></h3>
+  <ol class="steps">
+    <li>Create a plan, linking it to a project if it belongs to one.</li>
+    <li><b>+ Add job</b> for each piece of work: start date, length in working days (half days allowed), people and status. Number 1 is the top priority; drag to reorder.</li>
+    <li>Break big jobs into <b>sub jobs</b>, each with its own person if needed. The job's % follows the ticks.</li>
+    <li>Tick <b>Recurring</b> for regular work (weekly up to yearly). Add <b>🌴 leave</b> on someone's timeline row.</li>
+    <li>Use the <b>Timeline</b> by person to spot clashes (red), and drag bars to reschedule.</li>
+    <li>Post <b>Updates</b>, ask <b>Questions</b> of the person who needs to answer, and <b>@mention</b> people in comments.</li>
+  </ol>
+  <div class="tablewrap"><table>
+    <thead><tr><th>View</th><th>Use it for</th></tr></thead>
+    <tbody>
+      <tr><td><b>All Tasks</b></td><td>Every job in one list: search, filter by status and project, sort, tick off.</td></tr>
+      <tr><td><b>List</b></td><td>By person, or by plan with <b>Mine</b>, <b>I asked</b>, <b>Waiting on me</b>, <b>Mentions</b>, <b>All open</b> and <b>Done</b>.</td></tr>
+      <tr><td><b>Timeline</b></td><td>A Gantt chart by person or plan. Drag to move, drag the right edge to resize; <b>Fit</b> and <b>Today</b>.</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Export</b> gives a PDF (Nscale's look) or CSV of all, unassigned or scheduled jobs. <b>Import</b> brings a CSV back in, showing every change before saving.</li>
+    <li>A job's <b>Plan</b> box moves it to another plan, with everything on it.</li>
+    <li>Plans without a project are open to everyone with Team Planning; plans in a project are seen by its members and anyone on the plan.</li>
+  </ul>
+</section>
+
+<!-- ============ People ============ -->
+<section class="card" id="users" data-group="People" data-title="All Users, Users - FTE and Users - CT">
+  <h2>All Users, Users - FTE and Users - CT <span class="where">People</span></h2>
+  <p class="lede">The people we look after. <b>Users - FTE</b> is full-time employees, <b>Users - CT</b> a separate list (contractors), and <b>All Users</b> shows both together, read only.</p>
+  <p>Each person is tagged with department and division, line manager, user type (Standard, VIP or your own, like Contractor; each type gets a tile), platform (Mac, Windows or Linux) and a primary device.</p>
+  <h3>Load and tidy a list <span class="needs">needs Edit on that list</span></h3>
+  <ol class="steps">
+    <li><b>Download a template</b>, or use an HR export with an Email column.</li>
+    <li><b>Import CSV</b>. It shows how each heading was read. Tick <i>This file is everyone</i> only if it is.</li>
+    <li>Open <b>Review</b> (the tile shows how many wait). Accept or keep each <b>New</b>, <b>Changed</b> and <b>Left</b> person, one by one or all at once. Nothing changes until you do.</li>
+    <li>Press <b>Match devices</b> to give everyone without a primary device the right one. <b>Make primary</b> in a person's panel changes it.</li>
+    <li>Open <b>Mismatches</b> (<i>Device emails not matched</i> tile) and <b>Link</b> device emails that are really someone's (aliases, old surnames). Links survive syncs and imports.</li>
+    <li>Check Org chart and Departments: anyone out of place has a wrong line manager.</li>
+  </ol>
+  <ul>
+    <li><b>Remove users</b> takes a CSV of emails and sends them to Review as Left.</li>
+    <li><b>Edit</b> in a person's panel changes their name and email; everything moves with them.</li>
+    <li><b>Convert to FTE</b> moves a contractor from Users - CT to Users - FTE, keeping their tags and devices (needs Edit on both).</li>
+    <li>On All Users, <b>Mark as correct</b> records when the lists were last checked and by whom.</li>
+    <li>Download CSV asks whether you want everyone or just the filtered view.</li>
+  </ul>
+</section>
+
+<section class="card" id="org" data-group="People" data-title="Org chart and Departments">
+  <h2>Org chart and Departments <span class="where">People</span></h2>
+  <p class="lede">Both are built from Users - FTE and only read: change people on Users.</p>
+  <ul>
+    <li><b>Org chart</b> starts at the top of the organisation and shows the chain of managers above someone and their direct reports, each tile with their primary device's hostname (with a copy button). Click anyone to move to them, or search by name, title or department.</li>
+    <li><b>Departments</b> lists every department with its people, divisions, VIPs and who leads it. Open a department, then a division, to see its people. <b>Expand all</b>, <b>Collapse all</b> and search.</li>
+    <li>They have their own permissions, so someone can see the org chart without seeing everyone's devices.</li>
+  </ul>
+</section>
+
+<section class="card" id="team" data-group="People" data-title="Client Platform Team">
+  <h2>Client Platform Team <span class="where">People</span></h2>
+  <p class="lede">Everyone on the team, by department and sub team, with roles, responsibilities, work, 1-2-1s and feedback.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Tab</th><th>What's on it</th><th>Who sees it</th></tr></thead>
+    <tbody>
+      <tr><td><b>Overview</b></td><td>About, responsibilities, figures, reports, 1-2-1 dates</td><td>Everyone with Team</td></tr>
+      <tr><td><b>Work</b></td><td>Their projects and jobs, and what they've finished</td><td>Everyone, but only what the viewer can see</td></tr>
+      <tr><td><b>1-2-1s</b></td><td>How they're doing, what was discussed, actions, next date</td><td>The person, their manager, admins</td></tr>
+      <tr><td><b>Feedback</b></td><td>What's going well, needs improvement</td><td>The person, their manager, admins</td></tr>
+      <tr><td><b>Manager notes</b></td><td>Private notes, never notified</td><td>Their manager and admins. <b>Never the person.</b></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Run a 1-2-1 <span class="needs">managers and admins</span></h3>
+  <ol class="steps">
+    <li>Open the person and go to <b>1-2-1s</b>.</li>
+    <li>Record how they're doing, what you discussed, actions with owners and due dates, and the next date. The person is told, and each action's owner sees it pinned in Notifications until it's ticked off.</li>
+    <li>Add <b>Feedback</b> they can read; keep private thoughts in <b>Manager notes</b>.</li>
+  </ol>
+  <div class="tip">Adding someone to the team also gives them a sign-in, with the role chosen at the bottom of Settings → People. Adding someone already on Users fills in their name, role, department and sub team.</div>
+</section>
+
+<!-- ============ Knowledge ============ -->
+<section class="card" id="kb" data-group="Knowledge" data-title="Knowledge base">
+  <h2>Knowledge base <span class="where">Knowledge</span></h2>
+  <p class="lede">How-tos, runbooks and guides, in <b>spaces</b> (Endpoints, Onboarding, Security…) holding folders and articles.</p>
+  <h3>Find something</h3>
+  <ul>
+    <li>Search at the top of its sidebar finds titles, text and tags. <b>Home</b> shows recently updated and most viewed articles.</li>
+    <li>Articles have a contents list, copy buttons on code, pictures that enlarge, and <b>Print or save as PDF</b>.</li>
+    <li>Tell the owner with <b>Was this helpful?</b>, or leave a comment.</li>
+  </ul>
+  <h3>Write an article <span class="needs">needs Edit</span></h3>
+  <ol class="steps">
+    <li>Press <b>+</b> beside a space, folder or article, and start blank or from a template (How-to, Troubleshooting, Runbook, New starter guide).</li>
+    <li>Write. Paste or drag screenshots straight in. Type <b>/</b> on a new line for tables, code blocks, callouts and more. The draft saves as you type.</li>
+    <li>Set the owner, tags and a review period, and add <b>Related</b> links to people, devices, platforms, departments, plans, projects or GitHub.</li>
+    <li><b>Publish</b>. Every publish is a version: <b>History</b> compares and restores them.</li>
+  </ol>
+  <ul>
+    <li><b>Import</b> brings in Word documents, saved web or Confluence pages, or a whole Confluence space export.</li>
+    <li>Readers only see published articles. Articles past their review date show <i>Review overdue</i> to editors until <b>Mark as reviewed</b>.</li>
+    <li>Linked articles appear in a person's panel on Users, on a plan, and on a project's dashboard.</li>
+  </ul>
+</section>
+
+<section class="card" id="guide-about" data-group="Knowledge" data-title="This guide">
+  <h2>This guide <span class="where">Knowledge</span></h2>
+  <p>Everyone signed in can read it, whatever their roles. Use the search box on the left to filter the sections, or print it.</p>
+</section>
+
+<!-- ============ Settings ============ -->
+<section class="card" id="settings" data-group="Settings and access" data-title="Settings">
+  <h2>Settings <span class="where">Bottom of the sidebar</span></h2>
+  <p class="lede">Each tab shows only for those who can use it.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Tab</th><th>Who</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td><b>Your account</b></td><td>Everyone with a password</td><td>Your details and password (break-glass accounts).</td></tr>
+      <tr><td><b>Site</b></td><td>Manage site settings</td><td>The site and device server addresses, and each tool's link and home-page tile.</td></tr>
+      <tr><td><b>Applications</b></td><td>Admins of each device app</td><td>Installer values and install instructions for IT Notifications, Admin elevation and Restart reminder, and their device keys.</td></tr>
+      <tr><td><b>People</b></td><td>Manage people and roles</td><td>Who can sign in, found in the directory, and their roles.</td></tr>
+      <tr><td><b>Permissions</b></td><td>Manage people and roles</td><td>Roles and what each allows.</td></tr>
+      <tr><td><b>Change management</b></td><td>Change management admins</td><td>Flows, roles, categories, risk levels.</td></tr>
+      <tr><td><b>Connections</b></td><td>Admins of Devices and Device retirement, and Manage integrations</td><td>Jamf Pro and Intune; Okta, CrowdStrike and Patch Manager Plus; Jira.</td></tr>
+      <tr><td><b>Recycle bin</b></td><td>Admins, for their parts</td><td>Everything deleted, for 30 days, to <b>Restore</b>.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Give someone access <span class="needs">needs Manage people and roles</span></h3>
+  <ol class="steps">
+    <li><b>Settings → People</b>: find them in the directory and add them.</li>
+    <li>Give them one or more roles. They get the highest level any role allows on each tool.</li>
+    <li>If no role fits, make one under <b>Permissions</b>: a level per tool, plus any site abilities.</li>
+    <li>To remove access, take them off People. Someone must always be left who can manage people and roles.</li>
+  </ol>
+  <h3>Set up a device app <span class="needs">needs Admin on that app</span></h3>
+  <ol class="steps">
+    <li>Check the device server address under <b>Site</b>.</li>
+    <li>Under <b>Applications</b>, press <b>Create key</b> beside the app and copy it: it's shown once. Give it an expiry date if you like.</li>
+    <li>Copy the installer values from the same tab into the app's package, following its <b>Install instructions</b>, and deploy through Intune or Jamf.</li>
+    <li>To retire a key, <b>Expire now</b> (kept, listed as expired) or delete it. Either stops it at once.</li>
+  </ol>
+</section>
+
+<section class="card" id="permissions" data-group="Settings and access" data-title="Permissions">
+  <h2>Permissions</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Level</th><th>Means</th></tr></thead>
+    <tbody>
+      <tr><td><b>None</b></td><td>The tool isn't in your sidebar.</td></tr>
+      <tr><td><b>View</b></td><td>See everything, change nothing (the <i>View only</i> bar).</td></tr>
+      <tr><td><b>Edit</b></td><td>Use it fully: add, change, comment.</td></tr>
+      <tr><td><b>Admin</b></td><td>Edit, plus the tool's own admin powers: every project as an owner, deleting any plan, managing anyone on the Team, Change management settings, connections, device keys, knowledge base spaces, and its part of the recycle bin.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Site abilities: <i>Manage people and roles</i>, <i>Manage site settings</i> and <i>Manage integrations (Jira)</i>. The built-in <b>Administrator</b> role has everything, including tools added later, and can't be changed.</p>
+</section>
+
+<section class="card" id="goodtoknow" data-group="Settings and access" data-title="Good to know">
+  <h2>Good to know</h2>
+  <ul>
+    <li><b>Jamf and Intune are the source of truth for devices.</b> A device that leaves them disappears at the next sync; anyone who had it as primary shows <i>Device gone</i>.</li>
+    <li><b>Users is the source for people data.</b> Org chart, Departments and the Team tool follow it.</li>
+    <li><b>Deleting asks first, and can be undone.</b> Every delete shows a red confirmation. Deleted things wait in the recycle bin for 30 days.</li>
+    <li><b>Edits never overwrite someone else's.</b> A clashing save is refused, and you're told.</li>
+    <li><b>The site updates itself.</b> A new version appears within minutes of a change, and the version number goes up. Versions that fail their tests never go live.</li>
+    <li><b>Sign-in down?</b> Break-glass admins can sign in with a password. Everyone else should contact a Client Platforms admin.</li>
+  </ul>
+</section>
+
+<div class="none" id="none">Nothing in this guide matches that. Try another word.</div>
+</main>
+</div>
+
+<script>
+(() => {
+  const sections = [...document.querySelectorAll('section.card')];
+  const list = document.getElementById('tocList');
+  let html = '', grp = '';
+  for (const s of sections) {
+    if (s.dataset.group !== grp) { grp = s.dataset.group; html += `<div class="grp">${grp}</div>`; }
+    html += `<a href="#${s.id}" data-for="${s.id}">${s.dataset.title}</a>`;
+  }
+  list.innerHTML = html;
+  const links = [...list.querySelectorAll('a')];
+
+  // Highlight the section you're reading.
+  const io = new IntersectionObserver(es => {
+    for (const e of es) if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.dataset.for === e.target.id));
+  }, { rootMargin: '0px 0px -70% 0px' });
+  sections.forEach(s => io.observe(s));
+
+  // Search: show only the sections that mention every word typed.
+  document.getElementById('q').addEventListener('input', e => {
+    const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const s of sections) {
+      const hit = words.every(w => s.textContent.toLowerCase().includes(w));
+      s.hidden = !hit; shown += hit;
+      list.querySelector(`a[data-for="${s.id}"]`).hidden = !hit;
+    }
+    list.querySelectorAll('.grp').forEach(g => {
+      let n = g.nextElementSibling, any = false;
+      while (n && !n.classList.contains('grp')) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+      g.hidden = !any;
+    });
+    document.getElementById('none').style.display = shown ? 'none' : 'block';
+  });
+
+  fetch('/api/me', { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : null).then(me => { if (me) document.getElementById('who').textContent = me.email; }).catch(() => {});
+})();
+</script>
+</body>
+</html>
